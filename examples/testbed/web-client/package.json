@@ -1,0 +1,6 @@
+{
+  "name": "shop-web",
+  "private": true,
+  "description": "Browser code for the BEL test target: it holds TRAPS for false positives.",
+  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }
+}

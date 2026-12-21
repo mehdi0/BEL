@@ -1,0 +1,153 @@
+"""Text report (with light ANSI colours) and JSON report."""
+import json
+import os
+import sys
+
+USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+
+
+def c(txt, code):
+    return f"\033[{code}m{txt}\033[0m" if USE_COLOR else txt
+
+
+RED, GREEN, YEL, CYAN, DIM, BOLD = "31;1", "32;1", "33", "36", "2", "1"
+
+
+def _cls_line(cls):
+    if cls.get("cwe") is None:
+        feats = ", ".join(f"{k}={v}" for k, v in cls.get("features", {}).items())
+        return f"UNCLASSIFIED (features: {feats})"
+    chain = " <- ".join(f"CWE-{x}" for x in cls.get("chain", [])) or cls["id"]
+    tag = {"specific": "", "generic": " [generic classification]", "explicit": " [CWE set by the spec]"}
+    return f"{cls['id']} {cls['name']}{tag.get(cls['match'], '')}\n      MITRE hierarchy: {chain}"
+
+
+def text_report(R, show_all=False) -> str:
+    out = []
+    cov = R.coverage()
+    v = R.verdict()
+    col = RED if v.startswith(("VULN", "NOTHING")) else (GREEN if v.startswith("SAFE") else YEL)
+    out.append(c("=" * 78, DIM))
+    out.append(c(" BEL ", BOLD) + f" {cov['root']}")
+    out.append(c("=" * 78, DIM))
+    out.append(f"VERDICT: {c(v, col)}")
+    langs = ", ".join(f"{k}: {n} files" for k, n in cov["files_by_language"].items()) or "no supported files"
+    out.append(c(f"coverage: {langs}; {cov['functions']} functions; {cov['entries']} entry points; "
+                 f"{cov['sites']} sensitive points; {cov['proofs']} UNSAT proofs; {cov['elapsed_s']} s", DIM))
+    if cov["parse_errors"] or cov["unsupported_constructs"]:
+        out.append(c(f"          {cov['parse_errors']} files could not be parsed, "
+                     f"{cov['unsupported_constructs']} unsupported constructs (modelled as opaque)", DIM))
+    if cov["timeouts"]:
+        out.append(c(f"          time limit hit on: {', '.join(cov['timeouts'][:6])}"
+                     f"{' ...' if len(cov['timeouts']) > 6 else ''}", YEL))
+    for why in cov.get("missing", {}).values():
+        out.append(c(f"NOT ANALYSED: {why}", RED))
+    out.append(c(f"CWE catalog: {cov['catalog']}", DIM))
+    out.append("")
+    fl = R.findings(show_all)
+    for n, (i, an, f) in enumerate(fl, 1):
+        rel = an.m.rel
+        out.append(c(f"[{n}] {_cls_line(f.cls)}", RED if f.attacker_controlled else YEL))
+        out.append(f"    where:       {rel(f.file)}:{f.line}   {c(f.sink, CYAN)}")
+        out.append(f"    entry point: {f.entry}()  [{rel(f.entry_file)}]")
+        if f.features.get("property") == "authz" or f.confidence != "high":
+            out.append(f"    confidence:  {f.confidence}  ({f.evidence})")
+        if not f.attacker_controlled:
+            out.append(c("    note:        depends only on internal state, not on attacker input", YEL))
+        out.append("    EXPLOITATION PATH:")
+        for (file, line, note, kind, func) in f.trace:
+            mark = {"entry": ">", "call": "->", "branch": " |", "sink": "!!", "raise": " x"}.get(kind, " ")
+            code = an.m.line_text(file, line)
+            out.append(f"      {mark:>2} {rel(file)}:{line:<5} {note}")
+            if kind in ("entry", "sink", "branch") and code:
+                out.append(c(f"           {code[:90]}", DIM))
+        out.append("    EXPLOITABILITY CONDITIONS (minimal):")
+        labels = {"attacker": "attacker must", "auth": "access control", "state": "system state"}
+        any_c = False
+        for k in ("attacker", "auth", "state"):
+            for t in f.conditions[k]:
+                out.append(f"      [{labels[k]}] {t}")
+                any_c = True
+        if not any_c:
+            out.append("      none: any input that reaches this point exploits it")
+        if f.power:
+            out.append(f"    ATTACKER POWER: {f.power}")
+        wit = [f"{k} = {v}" for k, (cat, v) in f.witness.items() if cat == "attacker"][:6]
+        if wit:
+            out.append("    WITNESS (concrete input that proves it): " + "; ".join(wit))
+        out.append(f"    REPRODUCE: {c(f.reproducer, CYAN)}")
+        out.append(f"    FIX:       {f.guard}")
+        out.append("")
+    hidden = R.hidden_count()
+    if hidden and not show_all:
+        out.append(c(f"({hidden} violations depend only on internal state, not on the attacker: "
+                     f"use --show-all to see them)", DIM))
+    safe = R.safe_sites()
+    if safe:
+        out.append(c(f"SENSITIVE POINTS PROVEN SAFE ({len(safe)}):", GREEN))
+        for an, (rule, file, line), v in safe[:40]:
+            cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
+            out.append(f"   ok  {an.m.rel(file)}:{line:<5} {cls['id']:<10} "
+                       f"{v['unsat']} paths, all UNSAT   {c(an.m.line_text(file, line)[:60], DIM)}")
+        if len(safe) > 40:
+            out.append(c(f"   ... {len(safe) - 40} more", DIM))
+    und = R.undecided_sites()
+    if und:
+        out.append(c(f"UNDECIDED ({len(und)}): no witness, but Z3 hit its time limit on some paths "
+                     f"(neither a proof nor a bug: raise --timeout or lower --bound)", YEL))
+        for an, (rule, file, line), v in und[:40]:
+            cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
+            out.append(f"   ??  {an.m.rel(file)}:{line:<5} {cls['id']:<10} "
+                       f"{v['unsat']} UNSAT, {v['unknown']} unknown   {c(an.m.line_text(file, line)[:60], DIM)}")
+    if getattr(R, "secrets", None):
+        sc = R.secrets
+        out.append("")
+        out.append(c(f"SECRETS ({len(sc['secrets'])}) - pattern matching, values masked:", RED if sc["secrets"] else GREEN))
+        for x in sc["secrets"][:60]:
+            out.append(f"   {x['severity']:<8} {x['file']}:{x['line']:<5} {x['kind']:<18} {x['masked']}")
+        by = {}
+        for it in sc["indicators"]:
+            by.setdefault(it["kind"], []).append(it)
+        for kind, label in (("url", "URLs"), ("ip", "IP addresses"), ("email", "e-mail addresses")):
+            items = by.get(kind, [])
+            if not items:
+                continue
+            out.append(c(f"{label.upper()} ({len(items)}):", CYAN))
+            for it in items[:25]:
+                extra = f" [{it.get('scope')}]" if kind == "ip" else (" [internal]" if it.get("internal") else "")
+                loc = it["locations"][0]
+                out.append(f"   {it['value'][:90]}{extra}  x{it['count']}  ({loc['file']}:{loc['line']})")
+            if len(items) > 25:
+                out.append(c(f"   ... {len(items) - 25} more", DIM))
+    out.append("")
+    out.append(c("ASSUMPTIONS: attacker input = entry-point parameters, argv, input(), HTTP request data; "
+                 f"loops unrolled up to {R.opts['bound']} iterations; unsupported code modelled as opaque "
+                 "(unknown value); external functions without a model = unknown value.", DIM))
+    return "\n".join(out)
+
+
+def json_report(R, show_all=False) -> str:
+    out = {"verdict": R.verdict(), "coverage": R.coverage(), "findings": [], "safe_sites": [], "undecided_sites": []}
+    for i, an, f in R.findings(show_all):
+        rel = an.m.rel
+        out["findings"].append({
+            "id": i, "classification": f.cls, "features": f.features, "file": rel(f.file), "line": f.line,
+            "sink": f.sink, "entry": f.entry, "entry_file": rel(f.entry_file),
+            "attacker_controlled": f.attacker_controlled, "confidence": f.confidence, "evidence": f.evidence,
+            "trace": [{"file": rel(a), "line": b, "note": n, "kind": k, "func": fn,
+                       "code": an.m.line_text(a, b)} for a, b, n, k, fn in f.trace],
+            "conditions": f.conditions, "power": f.power,
+            "witness": {k: {"category": cat, "value": v} for k, (cat, v) in f.witness.items()},
+            "reproducer": f.reproducer, "fix": f.guard,
+        })
+    for si, (an, (rule, file, line), v) in enumerate(R.site_list):
+        if v["sat"]:
+            continue
+        out["undecided_sites" if v["unknown"] else "safe_sites"].append({"site": si, "rule": rule, "file": an.m.rel(file), "line": line,
+                                  "code": an.m.line_text(file, line), "paths_unsat": v["unsat"],
+                                  "unknown": v["unknown"],
+                                  "classification": R.classifier.classify(v["features"], v.get("explicit_cwe"))})
+    if getattr(R, "secrets", None) is not None:
+        from .secrets_scan import public
+        out["secrets"] = public(R.secrets)          # values masked: safe to share
+    return json.dumps(out, indent=2, ensure_ascii=False, default=str)

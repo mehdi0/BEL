@@ -1,0 +1,234 @@
+"""Runs the analysis on a project and aggregates the results (for reports, JSON and the web app)."""
+import os
+import time
+
+from .engine import Analyzer
+from . import project as project_mod
+
+CONF_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+
+class Results:
+    def __init__(self, proj, analyzers, spec, classifier, opts, elapsed):
+        self.proj = proj
+        self.secrets = None
+        self.analyzers = analyzers          # [(language, Analyzer)]
+        self.spec = spec
+        self.classifier = classifier
+        self.opts = opts
+        self.elapsed = elapsed
+        items = []
+        for lang, an in analyzers:
+            for key, f in an.findings.items():
+                items.append((an, key, f))
+        items.sort(key=lambda t: (not t[2].attacker_controlled, CONF_ORDER.get(t[2].confidence, 3),
+                                  t[1][1], t[2].line))
+        # one finding per (file, line, CWE): e.g. yaml.load is both a data-flow sink and an unsafe API
+        seen, uniq = set(), []
+        for t in items:
+            k = (t[1][1], t[2].line, t[2].cls.get("id"))
+            if k not in seen:
+                seen.add(k)
+                uniq.append(t)
+        self.items = uniq
+        self.site_list = []
+        for lang, an in analyzers:
+            for key, v in an.sites.items():
+                self.site_list.append((an, key, v))
+
+    # ------------------------------------------------------------ views
+    def findings(self, show_all=False):
+        return [(i, an, f) for i, (an, k, f) in enumerate(self.items)
+                if show_all or f.attacker_controlled]
+
+    def hidden_count(self):
+        return sum(1 for _, _, f in self.items if not f.attacker_controlled)
+
+    def safe_sites(self):
+        """Proven safe: every path reaching the point is UNSAT."""
+        return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and v["unknown"] == 0]
+
+    def undecided_sites(self):
+        """No witness found, but Z3 gave up (timeout) on at least one path: neither proof nor bug."""
+        return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and v["unknown"] > 0]
+
+    def verdict(self):
+        parsed = sum(len(v) for v in self.proj.files.values())
+        if not parsed:
+            if self.proj.missing:
+                return "NOTHING ANALYSED: " + "; ".join(self.proj.missing.values())
+            if self.proj.errors:
+                return (f"NOTHING ANALYSED: {len(self.proj.errors)} files could not be parsed "
+                        f"(first error: {self.proj.errors[0][1]})")
+            return "NOTHING ANALYSED: no C, Python or TypeScript/JavaScript files found"
+        if self.findings():
+            return "VULNERABLE"
+        if any(an.incomplete for _, an in self.analyzers) or self.undecided_sites():
+            return "PARTIAL (time or path limits reached: incomplete analysis)"
+        if any(an.bounded for _, an in self.analyzers):
+            return "SAFE up to the loop bound (bounded proof)"
+        if not self.site_list:
+            return "NO SENSITIVE POINTS FOUND"
+        return "SAFE (proven: forbidden zones unreachable on every explored path)"
+
+    def coverage(self):
+        s = self.proj.summary()
+        s.update({
+            "entries": sum(len(an.entries_done) for _, an in self.analyzers),
+            "timeouts": [t for _, an in self.analyzers for t in an.timeouts],
+            "sites": len(self.site_list),
+            "undecided": len(self.undecided_sites()),
+            "proofs": sum(len(an.proofs) for _, an in self.analyzers),
+            "elapsed_s": round(self.elapsed, 1),
+            "catalog": self.classifier.catalog.label,
+            "missing": self.proj.missing,
+            "skipped_generated": len(self.proj.skipped_generated),
+            "loops_generalised": sum(an.loops_generalised for _, an in self.analyzers),
+            "skipped_files": self.proj.skipped,
+        })
+        return s
+
+    # ------------------------------------------------------------ graph for the 3D map
+    def graph(self):
+        nodes, edges = {}, {}
+        paths, site_paths = {}, {}          # finding id / site id -> node ids along its path (for "selected only")
+
+        def node(nid, **kw):
+            n = nodes.setdefault(nid, dict(id=nid, **kw))
+            for k, v in kw.items():
+                if k == "kind" and n.get("kind") == "entry":
+                    continue
+                n.setdefault(k, v)
+            return n
+
+        def edge(a, b, kind):
+            k = (a, b)
+            e = edges.setdefault(k, {"source": a, "target": b, "kind": kind, "count": 0})
+            e["count"] += 1
+            if kind == "vuln":
+                e["kind"] = "vuln"
+
+        for idx, (an, key, f) in enumerate(self.items):
+            rel = an.m.rel
+            chain, prev = [], None
+            path_ids = []
+            for ev in f.trace:
+                file, line, note, kind, func = ev
+                if kind in ("entry", "call"):
+                    target_file = file
+                    if kind == "call":
+                        fn = an.m.functions.get(func)
+                        target_file = fn.file if fn else file
+                    nid = f"fn:{func}:{rel(target_file)}"
+                    node(nid, label=func, kind="entry" if kind == "entry" else "func",
+                         file=rel(target_file), lang=an.lang)
+                    if prev:
+                        edge(prev, nid, "vuln" if f.attacker_controlled else "weak")
+                    prev = nid
+                    path_ids.append(nid)
+            sid = f"sink:{rel(f.file)}:{f.line}:{f.rule}"
+            node(sid, label=f"{f.cls.get('id', '?')}", kind="vuln" if f.attacker_controlled else "weak",
+                 file=rel(f.file), line=f.line, finding=idx, lang=an.lang,
+                 title=f.cls.get("name", ""), confidence=f.confidence)
+            if prev:
+                edge(prev, sid, "vuln" if f.attacker_controlled else "weak")
+            paths[idx] = path_ids + [sid]
+        for si, (an, key, v) in enumerate(self.site_list):
+            if v["sat"]:
+                continue
+            kind = "undecided" if v["unknown"] else "safe"
+            rule, file, line = key
+            smp = an.site_samples.get(key, {})
+            rel = an.m.rel
+            prev = None
+            sp_ids = []
+            for j, fn_name in enumerate(smp.get("calls", [])):
+                fn = an.m.functions.get(fn_name)
+                ffile = rel(fn.file) if fn else rel(file)
+                if j == 0:
+                    entry = smp.get("entry", fn_name).split(".")[-1]
+                    nid = f"fn:{entry}:{rel(smp.get('entry_file', file))}"
+                    node(nid, label=entry, kind="entry", file=rel(smp.get("entry_file", file)), lang=an.lang)
+                else:
+                    nid = f"fn:{fn_name}:{ffile}"
+                    node(nid, label=fn_name, kind="func", file=ffile, lang=an.lang)
+                if prev and prev != nid:
+                    edge(prev, nid, "safe")
+                prev = nid
+                sp_ids.append(nid)
+            sid = f"safe:{rel(file)}:{line}:{rule}"
+            cls = self.classifier.classify(v["features"], v.get("explicit_cwe"))
+            node(sid, label=cls.get("id", rule), kind=kind, file=rel(file), line=line, site=si,
+                 lang=an.lang, title=cls.get("name", ""))
+            if prev:
+                edge(prev, sid, "safe")
+            site_paths[si] = sp_ids + [sid]
+        return {"nodes": list(nodes.values()), "edges": list(edges.values()), "paths": paths, "site_paths": site_paths}
+
+    # ------------------------------------------------------------ input space of a finding or a safe site
+    def space_for_finding(self, idx):
+        an, key, f = self.items[idx]
+        return an.space(an.site_samples[key])
+
+    def space_for_site(self, si):
+        an, key, v = self.site_list[si]
+        return an.space(an.site_samples[key])
+
+
+class Cancelled(Exception):
+    pass
+
+
+def run(path, spec, classifier, bound=8, entry=None, all_public=False, entry_timeout=20.0,
+        exclude=(), include_tests=False, progress=None, should_stop=None, include_deps=False, on_check=None,
+        scan_secrets=False):
+    """progress(stage, i, n, what, fraction, findings_so_far, file) is called during the run.
+    It may raise Cancelled to stop the analysis. on_check(event) receives every solver query."""
+    t0 = time.monotonic()
+    PARSE_W = 0.08
+
+    def p_parse(i, n, f):
+        if should_stop is not None and should_stop():
+            raise Cancelled()
+        if progress:
+            progress("parsing", i, n, os.path.basename(f), PARSE_W * (i + 1) / max(1, n), 0, f)
+
+    proj = project_mod.load(path, exclude, include_tests, progress=p_parse, include_deps=include_deps)
+    analyzers = []
+    sizes = {lang: max(1, len(p.functions) + sum(len(m) for m in p.classes.values()))
+             for lang, p in proj.programs.items()}
+    total = sum(sizes.values()) or 1
+    done_w, found = 0.0, 0
+    for lang, prog in proj.programs.items():
+        an = Analyzer(prog, spec, classifier, bound=bound, entry_timeout=entry_timeout)
+        an.should_stop = should_stop
+        if on_check is not None:
+            def oc(rule, file, line, res, viol, an=an):
+                on_check({"rule": rule, "file": an.m.rel(file), "line": line, "result": res,
+                          "formula": an._pretty(viol)[:90], "code": an.m.line_text(file, line)[:70]})
+            an.on_check = oc
+        share = sizes[lang] / total
+
+        def p_an(i, n, fn, lang=lang, an=an, share=share, base=done_w, prev=found):
+            if progress:
+                frac = PARSE_W + (1 - PARSE_W) * (base + share * i / max(1, n))
+                progress("analysing " + lang, i, n, fn.qualname or fn.name, frac,
+                         prev + len(an.findings), fn.file)
+
+        an.run(only=entry, all_public=all_public, progress=p_an)
+        if should_stop is not None and should_stop():
+            raise Cancelled()
+        analyzers.append((lang, an))
+        done_w += share
+        found += len(an.findings)
+    secrets = None
+    if scan_secrets:
+        from . import secrets_scan
+        if progress:
+            progress("searching secrets", 0, 1, "keys, tokens, passwords, URLs, IPs, e-mails", 0.99, found, "")
+        secrets = secrets_scan.scan(path, include_tests=include_tests, include_deps=include_deps, exclude=exclude)
+    if progress:
+        progress("done", 1, 1, "", 1.0, found, "")
+    R = Results(proj, analyzers, spec, classifier, {"bound": bound}, time.monotonic() - t0)
+    R.secrets = secrets
+    return R

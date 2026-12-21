@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20256%20256%22%20width%3D%22256%22%20height%3D%22256%22%3E%20%3Ctitle%3EBEL%3C/title%3E%20%3Crect%20width%3D%22256%22%20height%3D%22256%22%20rx%3D%2256%22%20fill%3D%22%230F1B2D%22/%3E%20%3Crect%20x%3D%2232%22%20y%3D%2252%22%20width%3D%22192%22%20height%3D%2244%22%20rx%3D%2212%22%20fill%3D%22%23FF5A4E%22%20opacity%3D%220.16%22/%3E%20%3Cline%20x1%3D%2236%22%20y1%3D%2296%22%20x2%3D%22220%22%20y2%3D%2296%22%20stroke%3D%22%23FF5A4E%22%20stroke-width%3D%223%22%20stroke-dasharray%3D%226%207%22%20opacity%3D%220.85%22/%3E%20%3Cpath%20d%3D%22M40.0%2C150.0%20L40.5%2C149.6%20L41.1%2C149.2%20L41.6%2C148.9%20L42.1%2C148.5%20L42.7%2C148.1%20L43.2%2C147.7%20L43.7%2C147.3%20L44.3%2C147.0%20L44.8%2C146.6%20L45.3%2C146.2%20L45.9%2C145.8%20L46.4%2C145.5%20L46.9%2C145.1%20L47.5%2C144.7%20L48.0%2C144.4%20L48.5%2C144.0%20L49.1%2C143.7%20L49.6%2C143.4%20L50.1%2C143.0%20L50.7%2C142.7%20L51.2%2C142.4%20L51.7%2C142.1%20L52.3%2C141.8%20L52.8%2C141.6%20L53.3%2C141.3%20L53.9%2C141.1%20L54.4%2C140.9%20L54.9%2C140.6%20L55.5%2C140.5%20L56.0%2C140.3%20L56.5%2C140.1%20L57.1%2C140.0%20L57.6%2C139.9%20L58.1%2C139.8%20L58.7%2C139.7%20L59.2%2C139.7%20L59.7%2C139.6%20L60.3%2C139.6%20L60.8%2C139.7%20L61.3%2C139.7%20L61.9%2C139.8%20L62.4%2C139.9%20L62.9%2C140.0%20L63.5%2C140.1%20L64.0%2C140.3%20L64.5%2C140.5%20L65.1%2C140.7%20L65.6%2C141.0%20L66.1%2C141.3%20L66.7%2C141.6%20L67.2%2C141.9%20L67.7%2C142.2%20L68.3%2C142.6%20L68.8%2C143.0%20L69.3%2C143.4%20L69.9%2C143.9%20L70.4%2C144.4%20L70.9%2C144.9%20L71.5%2C145.4%20L72.0%2C145.9%20L72.5%2C146.5%20L73.1%2C147.1%20L73.6%2C147.7%20L74.1%2C148.3%20L74.7%2C148.9%20L75.2%2C149.6%20L75.7%2C150.2%20L76.3%2C150.9%20L76.8%2C151.6%20L77.3%2C152.3%20L77.9%2C153.0%20L78.4%2C153.7%20L78.9%2C154.4%20L79.5%2C155.1%20L80.0%2C155.8%20L80.5%2C156.6%20L81.1%2C157.3%20L81.6%2C158.0%20L82.1%2C158.7%20L82.7%2C159.4%20L83.2%2C160.1%20L83.7%2C160.8%20L84.3%2C161.4%20L84.8%2C162.1%20L85.3%2C162.7%20L85.9%2C163.4%20L86.4%2C164.0%20L86.9%2C164.5%20L87.5%2C165.1%20L88.0%2C165.6%20L88.5%2C166.1%20L89.1%2C166.6%20L89.6%2C167.0%20L90.1%2C167.5%20L90.7%2C167.8%20L91.2%2C168.2%20L91.7%2C168.5%20L92.3%2C168.7%20L92.8%2C169.0%20L93.3%2C169.2%20L93.9%2C169.3%20L94.4%2C169.4%20L94.9%2C169.5%20L95.5%2C169.5%20L96.0%2C169.5%20L96.5%2C169.4%20L97.1%2C169.3%20L97.6%2C169.1%20L98.1%2C168.9%20L98.7%2C168.6%20L99.2%2C168.3%20L99.7%2C167.9%20L100.3%2C167.5%20L100.8%2C167.1%20L101.3%2C166.6%20L101.9%2C166.0%20L102.4%2C165.4%20L102.9%2C164.8%20L103.5%2C164.1%20L104.0%2C163.3%20L104.5%2C162.5%20L105.1%2C161.7%20L105.6%2C160.9%20L106.1%2C160.0%20L106.7%2C159.0%20L107.2%2C158.1%20L107.7%2C157.0%20L108.3%2C156.0%20L108.8%2C154.9%20L109.3%2C153.8%20L109.9%2C152.7%20L110.4%2C151.6%20L110.9%2C150.4%20L111.5%2C149.2%20L112.0%2C148.0%20L112.5%2C146.8%20L113.1%2C145.5%20L113.6%2C144.3%20L114.1%2C143.1%20L114.7%2C141.8%20L115.2%2C140.6%20L115.7%2C139.3%20L116.3%2C138.1%20L116.8%2C136.9%20L117.3%2C135.6%20L117.9%2C134.4%20L118.4%2C133.3%20L118.9%2C132.1%20L119.5%2C131.0%20L120.0%2C129.8%20L120.5%2C128.8%20L121.1%2C127.7%20L121.6%2C126.7%20L122.1%2C125.7%20L122.7%2C124.8%20L123.2%2C123.9%20L123.7%2C123.1%20L124.3%2C122.3%20L124.8%2C121.6%20L125.3%2C120.9%20L125.9%2C120.3%20L126.4%2C119.7%20L126.9%2C119.2%20L127.5%2C118.8%20L128.0%2C118.4%20L128.5%2C118.1%20L129.1%2C117.9%20L129.6%2C117.8%20L130.1%2C117.7%20L130.7%2C117.7%20L131.2%2C117.7%20L131.7%2C117.9%20L132.3%2C118.1%20L132.8%2C118.4%20L133.3%2C118.7%20L133.9%2C119.2%20L134.4%2C119.7%20L134.9%2C120.3%20L135.5%2C121.0%20L136.0%2C121.7%20L136.5%2C122.5%20L137.1%2C123.4%20L137.6%2C124.4%20L138.1%2C125.5%20L138.7%2C126.6%20L139.2%2C127.7%20L139.7%2C129.0%20L140.3%2C130.3%20L140.8%2C131.7%20L141.3%2C133.1%20L141.9%2C134.6%20L142.4%2C136.1%20L142.9%2C137.7%20L143.5%2C139.4%20L144.0%2C141.0%20L144.5%2C142.8%20L145.1%2C144.5%20L145.6%2C146.3%20L146.1%2C148.1%20L146.7%2C150.0%20L147.2%2C151.9%20L147.7%2C153.8%20L148.3%2C155.7%20L148.8%2C157.6%20L149.3%2C159.5%20L149.9%2C161.4%20L150.4%2C163.4%20L150.9%2C165.3%20L151.5%2C167.2%20L152.0%2C169.1%20L152.5%2C170.9%20L153.1%2C172.7%20L153.6%2C174.6%20L154.1%2C176.3%20L154.7%2C178.0%20L155.2%2C179.7%20L155.7%2C181.4%20L156.3%2C183.0%20L156.8%2C184.5%20L157.3%2C185.9%20L157.9%2C187.3%20L158.4%2C188.7%20L158.9%2C189.9%20L159.5%2C191.1%20L160.0%2C192.2%20L160.5%2C193.2%20L161.1%2C194.1%20L161.6%2C195.0%20L162.1%2C195.7%20L162.7%2C196.4%20L163.2%2C196.9%20L163.7%2C197.4%20L164.3%2C197.7%20L164.8%2C197.9%20L165.3%2C198.1%20L165.9%2C198.1%20L166.4%2C198.0%20L166.9%2C197.8%20L167.5%2C197.5%20L168.0%2C197.1%20L168.5%2C196.5%20L169.1%2C195.9%20L169.6%2C195.2%20L170.1%2C194.3%20L170.7%2C193.3%20L171.2%2C192.2%20L171.7%2C191.0%20L172.3%2C189.8%20L172.8%2C188.4%20L173.3%2C186.9%20L173.9%2C185.3%20L174.4%2C183.6%20L174.9%2C181.8%20L175.5%2C179.9%20L176.0%2C177.9%20L176.5%2C175.9%20L177.1%2C173.8%20L177.6%2C171.5%20L178.1%2C169.3%20L178.7%2C166.9%20L179.2%2C164.5%20L179.7%2C162.1%20L180.3%2C159.6%20L180.8%2C157.0%20L181.3%2C154.4%20L181.9%2C151.8%20L182.4%2C149.1%20L182.9%2C146.4%20L183.5%2C143.7%20L184.0%2C141.0%20L184.5%2C138.3%20L185.1%2C135.6%20L185.6%2C132.8%20L186.1%2C130.1%20L186.7%2C127.5%20L187.2%2C124.8%20L187.7%2C122.2%20L188.3%2C119.6%20L188.8%2C117.0%20L189.3%2C114.6%20L189.9%2C112.1%20L190.4%2C109.8%20L190.9%2C107.5%20L191.5%2C105.2%20L192.0%2C103.1%20L192.5%2C101.0%20L193.1%2C99.1%20L193.6%2C97.2%20L194.1%2C95.4%20L194.7%2C93.8%20L195.2%2C92.2%20L195.7%2C90.8%20L196.3%2C89.5%20L196.8%2C88.3%20L197.3%2C87.2%20L197.9%2C86.3%20L198.4%2C85.5%20L198.9%2C84.9%20L199.5%2C84.4%20L200.0%2C84.0%22%20fill%3D%22none%22%20stroke%3D%22%235EE6C8%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%20%3Ccircle%20cx%3D%22200.0%22%20cy%3D%2284.0%22%20r%3D%2212%22%20fill%3D%22%23FF5A4E%22%20stroke%3D%22%230F1B2D%22%20stroke-width%3D%224%22/%3E%20%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=Orbitron:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #05070b; --panel: rgba(12, 16, 24, .86); --line: #1b2433; --line2: #263247;
+    --txt: #d6dfeb; --dim: #7b8aa3; --faint: #4a5872;
+    --red: #ff3b5c; --red2: #ff7a8f; --green: #2ee6a6; --cyan: #39c5ff; --amber: #ffb020; --violet: #a78bfa;
+    --mono: "Orbitron", "JetBrains Mono", monospace;
+    --sans: "Orbitron", "JetBrains Mono", monospace;
+    --display: "Orbitron", "JetBrains Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); font-family: var(--sans); overflow: hidden; font-size: 13px; letter-spacing: .1px; }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+                background: repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px); mix-blend-mode: overlay; }
+  ::selection { background: rgba(57,197,255,.3); }
+  .glow { text-shadow: 0 0 12px rgba(57,197,255,.55); }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; }
+  .hidden { display: none !important; }
+  .panel { position: fixed; top: 14px; bottom: 14px; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 14px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); overflow: hidden;
+           display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  #left { left: 14px; width: 330px; }
+  #right { right: 14px; width: 440px; transform: translateX(470px); transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  #right.open { transform: none; }
+  .head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .brand { font-family: var(--display); font-weight: 700; letter-spacing: 2px; font-size: 14px; text-transform: uppercase; text-shadow: 0 0 10px rgba(57,197,255,.45); display: flex; align-items: center; gap: 8px; }
+  .brand .logo { width: 22px; height: 22px; flex: none; filter: drop-shadow(0 0 8px rgba(94,230,200,.35)); }
+  .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); animation: pulse 1.6s infinite; }
+  .brand .new { margin-left: auto; font: 600 10.5px var(--mono); letter-spacing: .5px; text-transform: none; text-shadow: none; color: var(--cyan); background: rgba(57,197,255,.08); border: 1px solid rgba(57,197,255,.3);
+                border-radius: 7px; padding: 4px 9px; cursor: pointer; }
+  .brand .new:hover { background: rgba(57,197,255,.16); }
+  .root { font-family: var(--mono); color: var(--dim); font-size: 11px; margin-top: 6px; word-break: break-all; }
+  .verdict { margin-top: 12px; font-family: var(--display); font-size: 11px; letter-spacing: 1.2px; font-weight: 700; padding: 8px 10px; border-radius: 8px; border: 1px solid; }
+  .verdict.v { color: var(--red); border-color: rgba(255,59,92,.4); background: rgba(255,59,92,.08); }
+  .verdict.s { color: var(--green); border-color: rgba(46,230,166,.4); background: rgba(46,230,166,.07); }
+  .verdict.p { color: var(--amber); border-color: rgba(255,176,32,.4); background: rgba(255,176,32,.07); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .stat { background: rgba(255,255,255,.025); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .stat b { display: block; font-family: var(--display); font-size: 15px; letter-spacing: .5px; }
+  .stat span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .tab { flex: 1 1 28%; font-size: 10.5px; padding: 5px 2px; white-space: nowrap; text-align: center; border-radius: 7px; cursor: pointer; color: var(--dim); border: 1px solid transparent; user-select: none; }
+  .tab.on { color: var(--txt); background: rgba(255,255,255,.05); border-color: var(--line2); }
+  .list { overflow-y: auto; flex: 1; padding: 8px 10px 14px; }
+  .list::-webkit-scrollbar, .body::-webkit-scrollbar, .dirs::-webkit-scrollbar { width: 6px; }
+  .list::-webkit-scrollbar-thumb, .body::-webkit-scrollbar-thumb, .dirs::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+  .item { padding: 10px 11px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; margin-bottom: 4px; transition: background .15s, border-color .15s; }
+  .item:hover { background: rgba(255,255,255,.035); }
+  .item.sel { border-color: var(--line2); background: rgba(255,255,255,.05); }
+  .item .t { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+  .item .s { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip { font-family: var(--mono); font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
+  .chip.r { color: var(--red); background: rgba(255,59,92,.12); }
+  .chip.g { color: var(--green); background: rgba(46,230,166,.1); }
+  .chip.a { color: var(--amber); background: rgba(255,176,32,.12); }
+  .chip.c { color: var(--cyan); background: rgba(57,197,255,.1); }
+  .chip.v { color: var(--violet); background: rgba(167,139,250,.12); }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .body { overflow-y: auto; flex: 1; padding: 4px 18px 22px; }
+  .close { position: absolute; right: 12px; top: 12px; cursor: pointer; color: var(--dim); font-size: 18px; line-height: 1; padding: 4px 8px; border-radius: 6px; }
+  .close:hover { background: rgba(255,255,255,.06); color: var(--txt); }
+  h2 { font-family: var(--display); font-size: 14px; letter-spacing: .6px; font-weight: 700; margin: 8px 30px 4px 0; line-height: 1.45; }
+  .loc { font-family: var(--mono); font-size: 12px; color: var(--cyan); }
+  .chain { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 6px; }
+  .chain a { color: var(--dim); text-decoration: none; border-bottom: 1px dotted var(--faint); }
+  .chain a:hover { color: var(--txt); }
+  h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--faint); margin: 18px 0 8px; }
+  .timeline { position: relative; padding-left: 16px; }
+  .timeline:before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: linear-gradient(var(--cyan), var(--red)); opacity: .5; border-radius: 1px; }
+  .step { position: relative; margin-bottom: 8px; font-size: 12px; cursor: pointer; }
+  .step:before { content: ""; position: absolute; left: -15px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--bg); border: 2px solid var(--dim); }
+  .step.entry:before { border-color: var(--cyan); }
+  .step.nodot:before { display: none; }
+  .step.call:before { border-color: var(--violet); }
+  .step.sink:before { border-color: var(--red); background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .step .n { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+  pre.code { margin: 5px 0 0; padding: 7px 0; background: #070a10; border: 1px solid var(--line); border-radius: 7px; font: 11px/1.55 var(--mono); overflow-x: auto; display: none; }
+  .step.open pre.code { display: block; }
+  pre.code .ln { display: block; padding: 0 10px; white-space: pre; color: #93a3bb; }
+  pre.code .ln.hl { background: rgba(255,59,92,.12); color: #ffd5dc; border-left: 2px solid var(--red); padding-left: 8px; }
+  pre.code .ln i { color: var(--faint); font-style: normal; display: inline-block; width: 38px; }
+  .chip.k { color: #fff; background: #c01e3a; } .chip.h { color: var(--red); background: rgba(255,59,92,.14); }
+  .chip.m { color: var(--amber); background: rgba(255,176,32,.12); } .chip.i { color: var(--dim); background: rgba(255,255,255,.06); }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btnrow .btn { margin-top: 14px; }
+  #m-focus.on { background: rgba(255,59,92,.16); color: var(--red2); }
+  .secval { font-family: var(--mono); font-size: 12px; background: #070a10; border: 1px solid var(--line2); border-radius: 8px; padding: 9px 10px; word-break: break-all; color: var(--amber); }
+  .cond { font-family: var(--mono); font-size: 12px; padding: 6px 9px; border-radius: 7px; margin-bottom: 5px; background: rgba(255,255,255,.025); border-left: 2px solid var(--line2); word-break: break-word; }
+  .cond.attacker { border-color: var(--red); } .cond.auth { border-color: var(--amber); } .cond.state { border-color: var(--violet); }
+  .cond small { display: block; font-family: var(--sans); font-size: 10px; color: var(--dim); margin-bottom: 2px; text-transform: uppercase; letter-spacing: .6px; }
+  .kv { font-family: var(--mono); font-size: 12px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .kv span:nth-child(odd) { color: var(--dim); }
+  .repro { font-family: var(--mono); font-size: 12px; background: #070a10; border: 1px solid var(--line2); border-radius: 8px; padding: 10px 58px 10px 10px; color: var(--green); position: relative; word-break: break-all; }
+  .copy { position: absolute; right: 6px; top: 6px; font: 10px var(--sans); color: var(--dim); background: var(--line); border: 0; border-radius: 5px; padding: 3px 7px; cursor: pointer; }
+  .fix { font-size: 12.5px; line-height: 1.5; background: rgba(46,230,166,.05); border: 1px solid rgba(46,230,166,.2); border-radius: 8px; padding: 9px 11px; }
+  .ev { font-size: 12px; color: var(--amber); line-height: 1.45; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-family: var(--display); font-size: 11.5px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 700; box-shadow: 0 0 18px rgba(57,197,255,.25); color: #04121c; background: var(--cyan); border: 0; border-radius: 9px; padding: 9px 14px; cursor: pointer; margin-top: 14px; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: .4; cursor: default; filter: none; }
+  .btn.ghost { background: transparent; color: var(--txt); border: 1px solid var(--line2); box-shadow: none; }
+  .btn.danger { background: transparent; color: var(--red2); border: 1px solid rgba(255,59,92,.4); box-shadow: 0 0 16px rgba(255,59,92,.15); }
+  #modebar { position: fixed; left: calc(50% + var(--shift, 0px)); top: 16px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; backdrop-filter: blur(12px); }
+  #modebar div { font-family: var(--display); font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase; padding: 8px 14px; border-radius: 8px; cursor: pointer; color: var(--dim); user-select: none; }
+  #modebar div.on { background: rgba(255,255,255,.07); color: var(--txt); }
+  #tip { position: fixed; pointer-events: none; font: 11px var(--mono); background: rgba(5,7,11,.92); border: 1px solid var(--line2); padding: 6px 9px; border-radius: 7px; display: none; max-width: 360px; z-index: 9; }
+  #spaceinfo { position: fixed; left: 362px; right: 472px; bottom: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; display: none; backdrop-filter: blur(12px); }
+  #spaceinfo .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px; color: var(--dim); }
+  #spaceinfo .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  #spaceinfo .f { font-family: var(--mono); font-size: 11.5px; margin-top: 8px; color: var(--txt); word-break: break-word; }
+  #spaceinfo .f b { color: var(--red2); font-weight: 600; }
+  #spaceinfo .f u { color: var(--cyan); text-decoration: none; }
+  #mathfeed { position: fixed; right: 18px; top: 18px; bottom: 16px; width: min(46vw, 700px); display: none; flex-direction: column;
+               background: rgba(3,5,9,.72); border: 1px solid rgba(57,197,255,.16); border-radius: 12px; backdrop-filter: blur(6px);
+               -webkit-backdrop-filter: blur(6px); box-shadow: 0 0 40px rgba(0,0,0,.5), inset 0 0 30px rgba(57,197,255,.04);
+               font: 12.5px/1.75 var(--mono); color: rgba(57,197,255,.62); z-index: 20; }
+  #mathfeed.on { display: flex; }
+  #mathfeed.results { left: 362px; right: 472px; width: auto; top: 70px; bottom: 18px; background: rgba(3,5,9,.9); }
+  #mathfeed .fh { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid rgba(57,197,255,.12); flex: none; }
+  #mathfeed .fh b { font-family: var(--display); font-size: 10.5px; letter-spacing: 2px; color: var(--cyan); text-shadow: 0 0 8px rgba(57,197,255,.5); }
+  #mathfeed .fh span { color: var(--faint); font-size: 11px; }
+  #mathfeed .fh button { margin-left: 6px; font: 600 10px var(--display); letter-spacing: 1px; color: var(--txt); background: rgba(255,255,255,.05);
+                         border: 1px solid var(--line2); border-radius: 6px; padding: 4px 9px; cursor: pointer; text-transform: uppercase; }
+  #mathfeed .fh button:hover { border-color: var(--cyan); color: var(--cyan); }
+  #mathfeed .fh .sp { flex: 1; }
+  #feedbody { flex: 1; overflow-y: auto; padding: 8px 12px; user-select: text; }
+  #feedbody::-webkit-scrollbar { width: 6px; } #feedbody::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+  #mathfeed .fl .r.busy { color: var(--faint); }
+  #mathfeed .fl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; text-shadow: 0 0 8px rgba(57,197,255,.35); animation: feedin .5s ease-out both; }
+  #mathfeed .fl .r { display: inline-block; width: 62px; font-weight: 700; }
+  #mathfeed .fl .r.unsat { color: #2ee6a6; } #mathfeed .fl .r.sat { color: #ff3b5c; text-shadow: 0 0 10px rgba(255,59,92,.8); }
+  #mathfeed .fl .r.parse { color: #a78bfa; } #mathfeed .fl .r.unknown { color: #ffb020; }
+  #mathfeed .fl .f { color: #8fdcff; } #mathfeed .fl .k { color: #4a6a8a; } #mathfeed .fl .x { color: rgba(214,223,235,.55); }
+  #mathfeed .fl.hit { background: linear-gradient(90deg, rgba(255,59,92,.14), transparent); }
+  @keyframes feedin { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  #progress { place-items: center start; padding-left: clamp(24px, 7vw, 160px); }
+  @media (max-width: 1100px) { #progress { place-items: center; padding-left: 0; } #mathfeed { opacity: .35; } }
+  .opt > div:first-child { font-family: var(--display); font-size: 10.5px; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; color: #cfe6ff; }
+  .opt > div:first-child small { font-family: var(--mono); font-weight: 400; letter-spacing: .2px; text-transform: none; color: var(--dim); margin-top: 3px; }
+  .opt input[type=number], .opt input[type=text] { font-family: var(--display) !important; letter-spacing: 1px; color: var(--cyan) !important; }
+  .opt input::placeholder { font-family: var(--mono); letter-spacing: 0; color: var(--faint); }
+  .seltitle { font-family: var(--display); font-size: 10px; letter-spacing: 2px; color: var(--faint); text-transform: uppercase; }
+  #hint { position: fixed; left: calc(50% + var(--shift, 0px)); bottom: 18px; transform: translateX(-50%); font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .empty { color: var(--dim); font-size: 12px; padding: 10px 6px; line-height: 1.5; }
+
+  /* ---------------------------------------------------------------- launcher & progress */
+  .center { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .card { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px); box-shadow: 0 30px 90px rgba(0,0,0,.55); }
+  #launcher .card { width: min(980px, calc(100vw - 40px)); height: min(640px, calc(100vh - 40px)); display: grid; grid-template-columns: 1fr 320px; overflow: hidden; }
+  .lt { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid var(--line); }
+  .lt .top { padding: 20px 22px 12px; }
+  .title { font-family: var(--display); font-size: 19px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; display: flex; align-items: center; gap: 10px; text-shadow: 0 0 14px rgba(57,197,255,.5); }
+  .sub { color: var(--dim); font-size: 12.5px; margin-top: 4px; line-height: 1.5; }
+  .pathbar { display: flex; gap: 6px; margin-top: 14px; }
+  .pathbar input { flex: 1; font: 12.5px var(--mono); color: var(--txt); background: #070a10; border: 1px solid var(--line2); border-radius: 9px; padding: 9px 11px; outline: none; }
+  .pathbar input:focus { border-color: var(--cyan); }
+  .iconbtn { font: 600 12px var(--sans); color: var(--txt); background: rgba(255,255,255,.04); border: 1px solid var(--line2); border-radius: 9px; padding: 0 11px; cursor: pointer; }
+  .iconbtn:hover { background: rgba(255,255,255,.08); }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 10px; font: 11.5px var(--mono); color: var(--dim); }
+  .crumbs span { cursor: pointer; padding: 2px 5px; border-radius: 5px; }
+  .crumbs span:hover { color: var(--txt); background: rgba(255,255,255,.05); }
+  .recent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .recent div { font: 11px var(--mono); color: var(--dim); border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; cursor: pointer; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent div:hover { color: var(--txt); border-color: var(--line2); }
+  .dirs { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 14px; }
+  .dir { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; }
+  .dir:hover { background: rgba(255,255,255,.04); }
+  .dir.skip { opacity: .45; }
+  .dir svg { flex: none; }
+  .dir .go { margin-left: auto; color: var(--faint); font-size: 11px; }
+  .rt { padding: 20px 20px 18px; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
+  #launcher .card { grid-template-rows: minmax(0, 1fr); }
+  @media (max-width: 860px) {
+    #launcher .card { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: calc(100vh - 24px);
+                      width: calc(100vw - 24px); }
+    .lt { border-right: 0; border-bottom: 1px solid var(--line); }
+    .rt { max-height: 46vh; }
+  }
+  .sel-path { font: 12px var(--mono); color: var(--cyan); word-break: break-all; line-height: 1.5; }
+  .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; min-height: 22px; }
+  .opt { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .opt small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+  .opt input[type=number], .opt input[type=text] { width: 76px; font: 12px var(--mono); color: var(--txt); background: #070a10; border: 1px solid var(--line2); border-radius: 7px; padding: 5px 7px; outline: none; }
+  .opt input[type=text] { width: 130px; }
+  .tog { width: 34px; height: 20px; border-radius: 10px; background: var(--line2); position: relative; cursor: pointer; flex: none; transition: background .2s; }
+  .tog:after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--dim); transition: all .2s; }
+  .tog.on { background: rgba(57,197,255,.35); } .tog.on:after { left: 17px; background: var(--cyan); }
+  .msg { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
+  .msg.err { color: var(--red2); background: rgba(255,59,92,.07); border: 1px solid rgba(255,59,92,.25); }
+  .msg.warn { color: var(--amber); background: rgba(255,176,32,.06); border: 1px solid rgba(255,176,32,.25); }
+
+  #progress .card { width: min(560px, calc(100vw - 40px)); padding: 28px 30px 24px; text-align: center; }
+  .ring { position: relative; width: 190px; height: 190px; margin: 6px auto 4px; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .pct { position: absolute; inset: 0; display: grid; place-items: center; font: 700 34px var(--display); letter-spacing: 1px; text-shadow: 0 0 18px rgba(57,197,255,.6); }
+  .ring .pct small { display: block; font: 500 11px var(--sans); color: var(--dim); letter-spacing: 1px; text-transform: uppercase; margin-top: 2px; }
+  .stage { font-family: var(--display); font-size: 12px; letter-spacing: 2px; font-weight: 700; margin-top: 10px; text-transform: uppercase; color: var(--cyan); }
+  .what { font: 12px var(--mono); color: var(--dim); margin-top: 6px; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
+  .pgrid div { background: rgba(255,255,255,.025); border: 1px solid var(--line); border-radius: 9px; padding: 8px 6px; }
+  .pgrid b { display: block; font: 700 15px var(--display); letter-spacing: .5px; }
+  .pgrid span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+  .pgrid .red b { color: var(--red); }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 18px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--red)); transition: width .4s ease; }
+  .ppath { font: 11px var(--mono); color: var(--faint); margin-top: 10px; word-break: break-all; }
+  /* launcher + progress: cyber font; everything after the scan: terminal font */
+  #launcher, #launcher *, #progress, #progress * { font-family: "Orbitron", "JetBrains Mono", monospace !important; }
+  #results, #results *, #tip, #tip *, #mathfeed, #mathfeed *, #results input, #results button {
+    font-family: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, monospace !important; }
+  #results .brand, #results .brand * { font-family: "Orbitron", "JetBrains Mono", monospace !important; }
+  #results h2 { font-weight: 700; letter-spacing: 0; }
+  #modebar div, #results .btn, #results .verdict, #results .stat b, #mathfeed .fh b { font-weight: 700; }
+  pre.code, #feedbody, .repro, .cond, .secval { letter-spacing: .2px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<!-- =========================================================== launcher -->
+<div id="launcher" class="center hidden">
+  <div class="card">
+    <div class="lt">
+      <div class="top">
+        <div class="title"><span class="brand"><svg class="logo" viewBox="0 0 256 256" aria-hidden="true">  <rect width="256" height="256" rx="56" fill="#0F1B2D"/> <rect x="32" y="52" width="192" height="44" rx="12" fill="#FF5A4E" opacity="0.16"/> <line x1="36" y1="96" x2="220" y2="96" stroke="#FF5A4E" stroke-width="3" stroke-dasharray="6 7" opacity="0.85"/> <path d="M40.0,150.0 L40.5,149.6 L41.1,149.2 L41.6,148.9 L42.1,148.5 L42.7,148.1 L43.2,147.7 L43.7,147.3 L44.3,147.0 L44.8,146.6 L45.3,146.2 L45.9,145.8 L46.4,145.5 L46.9,145.1 L47.5,144.7 L48.0,144.4 L48.5,144.0 L49.1,143.7 L49.6,143.4 L50.1,143.0 L50.7,142.7 L51.2,142.4 L51.7,142.1 L52.3,141.8 L52.8,141.6 L53.3,141.3 L53.9,141.1 L54.4,140.9 L54.9,140.6 L55.5,140.5 L56.0,140.3 L56.5,140.1 L57.1,140.0 L57.6,139.9 L58.1,139.8 L58.7,139.7 L59.2,139.7 L59.7,139.6 L60.3,139.6 L60.8,139.7 L61.3,139.7 L61.9,139.8 L62.4,139.9 L62.9,140.0 L63.5,140.1 L64.0,140.3 L64.5,140.5 L65.1,140.7 L65.6,141.0 L66.1,141.3 L66.7,141.6 L67.2,141.9 L67.7,142.2 L68.3,142.6 L68.8,143.0 L69.3,143.4 L69.9,143.9 L70.4,144.4 L70.9,144.9 L71.5,145.4 L72.0,145.9 L72.5,146.5 L73.1,147.1 L73.6,147.7 L74.1,148.3 L74.7,148.9 L75.2,149.6 L75.7,150.2 L76.3,150.9 L76.8,151.6 L77.3,152.3 L77.9,153.0 L78.4,153.7 L78.9,154.4 L79.5,155.1 L80.0,155.8 L80.5,156.6 L81.1,157.3 L81.6,158.0 L82.1,158.7 L82.7,159.4 L83.2,160.1 L83.7,160.8 L84.3,161.4 L84.8,162.1 L85.3,162.7 L85.9,163.4 L86.4,164.0 L86.9,164.5 L87.5,165.1 L88.0,165.6 L88.5,166.1 L89.1,166.6 L89.6,167.0 L90.1,167.5 L90.7,167.8 L91.2,168.2 L91.7,168.5 L92.3,168.7 L92.8,169.0 L93.3,169.2 L93.9,169.3 L94.4,169.4 L94.9,169.5 L95.5,169.5 L96.0,169.5 L96.5,169.4 L97.1,169.3 L97.6,169.1 L98.1,168.9 L98.7,168.6 L99.2,168.3 L99.7,167.9 L100.3,167.5 L100.8,167.1 L101.3,166.6 L101.9,166.0 L102.4,165.4 L102.9,164.8 L103.5,164.1 L104.0,163.3 L104.5,162.5 L105.1,161.7 L105.6,160.9 L106.1,160.0 L106.7,159.0 L107.2,158.1 L107.7,157.0 L108.3,156.0 L108.8,154.9 L109.3,153.8 L109.9,152.7 L110.4,151.6 L110.9,150.4 L111.5,149.2 L112.0,148.0 L112.5,146.8 L113.1,145.5 L113.6,144.3 L114.1,143.1 L114.7,141.8 L115.2,140.6 L115.7,139.3 L116.3,138.1 L116.8,136.9 L117.3,135.6 L117.9,134.4 L118.4,133.3 L118.9,132.1 L119.5,131.0 L120.0,129.8 L120.5,128.8 L121.1,127.7 L121.6,126.7 L122.1,125.7 L122.7,124.8 L123.2,123.9 L123.7,123.1 L124.3,122.3 L124.8,121.6 L125.3,120.9 L125.9,120.3 L126.4,119.7 L126.9,119.2 L127.5,118.8 L128.0,118.4 L128.5,118.1 L129.1,117.9 L129.6,117.8 L130.1,117.7 L130.7,117.7 L131.2,117.7 L131.7,117.9 L132.3,118.1 L132.8,118.4 L133.3,118.7 L133.9,119.2 L134.4,119.7 L134.9,120.3 L135.5,121.0 L136.0,121.7 L136.5,122.5 L137.1,123.4 L137.6,124.4 L138.1,125.5 L138.7,126.6 L139.2,127.7 L139.7,129.0 L140.3,130.3 L140.8,131.7 L141.3,133.1 L141.9,134.6 L142.4,136.1 L142.9,137.7 L143.5,139.4 L144.0,141.0 L144.5,142.8 L145.1,144.5 L145.6,146.3 L146.1,148.1 L146.7,150.0 L147.2,151.9 L147.7,153.8 L148.3,155.7 L148.8,157.6 L149.3,159.5 L149.9,161.4 L150.4,163.4 L150.9,165.3 L151.5,167.2 L152.0,169.1 L152.5,170.9 L153.1,172.7 L153.6,174.6 L154.1,176.3 L154.7,178.0 L155.2,179.7 L155.7,181.4 L156.3,183.0 L156.8,184.5 L157.3,185.9 L157.9,187.3 L158.4,188.7 L158.9,189.9 L159.5,191.1 L160.0,192.2 L160.5,193.2 L161.1,194.1 L161.6,195.0 L162.1,195.7 L162.7,196.4 L163.2,196.9 L163.7,197.4 L164.3,197.7 L164.8,197.9 L165.3,198.1 L165.9,198.1 L166.4,198.0 L166.9,197.8 L167.5,197.5 L168.0,197.1 L168.5,196.5 L169.1,195.9 L169.6,195.2 L170.1,194.3 L170.7,193.3 L171.2,192.2 L171.7,191.0 L172.3,189.8 L172.8,188.4 L173.3,186.9 L173.9,185.3 L174.4,183.6 L174.9,181.8 L175.5,179.9 L176.0,177.9 L176.5,175.9 L177.1,173.8 L177.6,171.5 L178.1,169.3 L178.7,166.9 L179.2,164.5 L179.7,162.1 L180.3,159.6 L180.8,157.0 L181.3,154.4 L181.9,151.8 L182.4,149.1 L182.9,146.4 L183.5,143.7 L184.0,141.0 L184.5,138.3 L185.1,135.6 L185.6,132.8 L186.1,130.1 L186.7,127.5 L187.2,124.8 L187.7,122.2 L188.3,119.6 L188.8,117.0 L189.3,114.6 L189.9,112.1 L190.4,109.8 L190.9,107.5 L191.5,105.2 L192.0,103.1 L192.5,101.0 L193.1,99.1 L193.6,97.2 L194.1,95.4 L194.7,93.8 L195.2,92.2 L195.7,90.8 L196.3,89.5 L196.8,88.3 L197.3,87.2 L197.9,86.3 L198.4,85.5 L198.9,84.9 L199.5,84.4 L200.0,84.0" fill="none" stroke="#5EE6C8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/> <circle cx="200.0" cy="84.0" r="12" fill="#FF5A4E" stroke="#0F1B2D" stroke-width="4"/> </svg></span>Analyse a folder</div>
+        <div class="sub">Pick a project folder on this computer (for example a cloned repository). C, C++, Python, TypeScript/JavaScript, Java, Kotlin, C#, PHP, Go, Ruby and Rust files are analysed, across files.</div>
+        <div class="pathbar">
+          <input id="pathIn" spellcheck="false" placeholder="/Users/you/src/project">
+          <button class="iconbtn" id="upBtn" title="parent folder">&uarr;</button>
+          <button class="iconbtn" id="homeBtn" title="home folder">~</button>
+        </div>
+        <div class="crumbs" id="crumbs"></div>
+        <div class="recent" id="recent"></div>
+      </div>
+      <div class="dirs" id="dirs"></div>
+    </div>
+    <div class="rt">
+      <div class="seltitle">Selected</div>
+      <div class="sel-path" id="selPath"></div>
+      <div class="counts" id="counts"></div>
+      <div style="margin-top:10px">
+        <div class="opt"><div>Time per entry point<small>seconds before moving on</small></div><input type="number" id="oTimeout" min="2" max="600" value="20"></div>
+        <div class="opt"><div>Loop unrolling<small>iterations per loop</small></div><input type="number" id="oBound" min="1" max="64" value="8"></div>
+        <div class="opt"><div>All public functions<small>not only routes and main</small></div><div class="tog" id="oPublic"></div></div>
+        <div class="opt"><div>Include tests<small>tests/, test_*.py, *.spec.ts</small></div><div class="tog" id="oTests"></div></div>
+        <div class="opt"><div>Include dependencies<small>node_modules, vendor, dist, lib, minified bundles</small></div><div class="tog" id="oDeps"></div></div>
+        <div class="opt"><div>Secrets &amp; indicators<small>keys, tokens, passwords, URLs, IPs, e-mails</small></div><div class="tog" id="oSecrets"></div></div>
+        <div class="opt"><div>Exclude<small>comma separated folders</small></div><input type="text" id="oExclude" placeholder="vendor, docs"></div>
+      </div>
+      <div id="lmsg"></div>
+      <div style="flex:1"></div>
+      <button class="btn" id="goBtn" style="width:100%;padding:12px">Analyse this folder &rarr;</button>
+      <button class="btn ghost hidden" id="backBtn" style="width:100%;margin-top:8px">Back to the last results</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================== progress -->
+<div id="progress" class="center hidden">
+  <div class="card">
+    <div class="ring">
+      <svg width="190" height="190" viewBox="0 0 190 190">
+        <defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#39c5ff"/><stop offset="1" stop-color="#ff3b5c"/></linearGradient></defs>
+        <circle cx="95" cy="95" r="82" fill="none" stroke="#1b2433" stroke-width="10"/>
+        <circle id="arc" cx="95" cy="95" r="82" fill="none" stroke="url(#rg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="515.2" stroke-dashoffset="515.2" style="transition: stroke-dashoffset .45s ease"/>
+      </svg>
+      <div class="pct"><div><span id="pPct">0%</span><small>complete</small></div></div>
+    </div>
+    <div class="stage" id="pStage">starting</div>
+    <div class="what" id="pWhat"></div>
+    <div class="bar"><i id="pBar"></i></div>
+    <div class="pgrid">
+      <div><b id="pEl">0s</b><span>elapsed</span></div>
+      <div><b id="pEta">-</b><span>remaining</span></div>
+      <div><b id="pStep">-</b><span>step</span></div>
+      <div class="red"><b id="pFound">0</b><span>findings</span></div>
+    </div>
+    <div class="ppath" id="pPath"></div>
+    <button class="btn danger" id="cancelBtn">Cancel</button>
+  </div>
+</div>
+
+<!-- =========================================================== results -->
+<div id="results" class="hidden">
+  <div id="modebar"><div id="m-map" class="on">Attack map</div><div id="m-space">Input space</div><div id="m-log">Solver log</div><div id="m-focus" title="show only the path of the selected item">Selected only</div></div>
+  <div class="panel" id="left">
+    <div class="head">
+      <div class="brand"><svg class="logo" viewBox="0 0 256 256" aria-hidden="true">  <rect width="256" height="256" rx="56" fill="#0F1B2D"/> <rect x="32" y="52" width="192" height="44" rx="12" fill="#FF5A4E" opacity="0.16"/> <line x1="36" y1="96" x2="220" y2="96" stroke="#FF5A4E" stroke-width="3" stroke-dasharray="6 7" opacity="0.85"/> <path d="M40.0,150.0 L40.5,149.6 L41.1,149.2 L41.6,148.9 L42.1,148.5 L42.7,148.1 L43.2,147.7 L43.7,147.3 L44.3,147.0 L44.8,146.6 L45.3,146.2 L45.9,145.8 L46.4,145.5 L46.9,145.1 L47.5,144.7 L48.0,144.4 L48.5,144.0 L49.1,143.7 L49.6,143.4 L50.1,143.0 L50.7,142.7 L51.2,142.4 L51.7,142.1 L52.3,141.8 L52.8,141.6 L53.3,141.3 L53.9,141.1 L54.4,140.9 L54.9,140.6 L55.5,140.5 L56.0,140.3 L56.5,140.1 L57.1,140.0 L57.6,139.9 L58.1,139.8 L58.7,139.7 L59.2,139.7 L59.7,139.6 L60.3,139.6 L60.8,139.7 L61.3,139.7 L61.9,139.8 L62.4,139.9 L62.9,140.0 L63.5,140.1 L64.0,140.3 L64.5,140.5 L65.1,140.7 L65.6,141.0 L66.1,141.3 L66.7,141.6 L67.2,141.9 L67.7,142.2 L68.3,142.6 L68.8,143.0 L69.3,143.4 L69.9,143.9 L70.4,144.4 L70.9,144.9 L71.5,145.4 L72.0,145.9 L72.5,146.5 L73.1,147.1 L73.6,147.7 L74.1,148.3 L74.7,148.9 L75.2,149.6 L75.7,150.2 L76.3,150.9 L76.8,151.6 L77.3,152.3 L77.9,153.0 L78.4,153.7 L78.9,154.4 L79.5,155.1 L80.0,155.8 L80.5,156.6 L81.1,157.3 L81.6,158.0 L82.1,158.7 L82.7,159.4 L83.2,160.1 L83.7,160.8 L84.3,161.4 L84.8,162.1 L85.3,162.7 L85.9,163.4 L86.4,164.0 L86.9,164.5 L87.5,165.1 L88.0,165.6 L88.5,166.1 L89.1,166.6 L89.6,167.0 L90.1,167.5 L90.7,167.8 L91.2,168.2 L91.7,168.5 L92.3,168.7 L92.8,169.0 L93.3,169.2 L93.9,169.3 L94.4,169.4 L94.9,169.5 L95.5,169.5 L96.0,169.5 L96.5,169.4 L97.1,169.3 L97.6,169.1 L98.1,168.9 L98.7,168.6 L99.2,168.3 L99.7,167.9 L100.3,167.5 L100.8,167.1 L101.3,166.6 L101.9,166.0 L102.4,165.4 L102.9,164.8 L103.5,164.1 L104.0,163.3 L104.5,162.5 L105.1,161.7 L105.6,160.9 L106.1,160.0 L106.7,159.0 L107.2,158.1 L107.7,157.0 L108.3,156.0 L108.8,154.9 L109.3,153.8 L109.9,152.7 L110.4,151.6 L110.9,150.4 L111.5,149.2 L112.0,148.0 L112.5,146.8 L113.1,145.5 L113.6,144.3 L114.1,143.1 L114.7,141.8 L115.2,140.6 L115.7,139.3 L116.3,138.1 L116.8,136.9 L117.3,135.6 L117.9,134.4 L118.4,133.3 L118.9,132.1 L119.5,131.0 L120.0,129.8 L120.5,128.8 L121.1,127.7 L121.6,126.7 L122.1,125.7 L122.7,124.8 L123.2,123.9 L123.7,123.1 L124.3,122.3 L124.8,121.6 L125.3,120.9 L125.9,120.3 L126.4,119.7 L126.9,119.2 L127.5,118.8 L128.0,118.4 L128.5,118.1 L129.1,117.9 L129.6,117.8 L130.1,117.7 L130.7,117.7 L131.2,117.7 L131.7,117.9 L132.3,118.1 L132.8,118.4 L133.3,118.7 L133.9,119.2 L134.4,119.7 L134.9,120.3 L135.5,121.0 L136.0,121.7 L136.5,122.5 L137.1,123.4 L137.6,124.4 L138.1,125.5 L138.7,126.6 L139.2,127.7 L139.7,129.0 L140.3,130.3 L140.8,131.7 L141.3,133.1 L141.9,134.6 L142.4,136.1 L142.9,137.7 L143.5,139.4 L144.0,141.0 L144.5,142.8 L145.1,144.5 L145.6,146.3 L146.1,148.1 L146.7,150.0 L147.2,151.9 L147.7,153.8 L148.3,155.7 L148.8,157.6 L149.3,159.5 L149.9,161.4 L150.4,163.4 L150.9,165.3 L151.5,167.2 L152.0,169.1 L152.5,170.9 L153.1,172.7 L153.6,174.6 L154.1,176.3 L154.7,178.0 L155.2,179.7 L155.7,181.4 L156.3,183.0 L156.8,184.5 L157.3,185.9 L157.9,187.3 L158.4,188.7 L158.9,189.9 L159.5,191.1 L160.0,192.2 L160.5,193.2 L161.1,194.1 L161.6,195.0 L162.1,195.7 L162.7,196.4 L163.2,196.9 L163.7,197.4 L164.3,197.7 L164.8,197.9 L165.3,198.1 L165.9,198.1 L166.4,198.0 L166.9,197.8 L167.5,197.5 L168.0,197.1 L168.5,196.5 L169.1,195.9 L169.6,195.2 L170.1,194.3 L170.7,193.3 L171.2,192.2 L171.7,191.0 L172.3,189.8 L172.8,188.4 L173.3,186.9 L173.9,185.3 L174.4,183.6 L174.9,181.8 L175.5,179.9 L176.0,177.9 L176.5,175.9 L177.1,173.8 L177.6,171.5 L178.1,169.3 L178.7,166.9 L179.2,164.5 L179.7,162.1 L180.3,159.6 L180.8,157.0 L181.3,154.4 L181.9,151.8 L182.4,149.1 L182.9,146.4 L183.5,143.7 L184.0,141.0 L184.5,138.3 L185.1,135.6 L185.6,132.8 L186.1,130.1 L186.7,127.5 L187.2,124.8 L187.7,122.2 L188.3,119.6 L188.8,117.0 L189.3,114.6 L189.9,112.1 L190.4,109.8 L190.9,107.5 L191.5,105.2 L192.0,103.1 L192.5,101.0 L193.1,99.1 L193.6,97.2 L194.1,95.4 L194.7,93.8 L195.2,92.2 L195.7,90.8 L196.3,89.5 L196.8,88.3 L197.3,87.2 L197.9,86.3 L198.4,85.5 L198.9,84.9 L199.5,84.4 L200.0,84.0" fill="none" stroke="#5EE6C8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/> <circle cx="200.0" cy="84.0" r="12" fill="#FF5A4E" stroke="#0F1B2D" stroke-width="4"/> </svg>BEL<span class="new" id="exportJson" style="margin-left:auto">Export JSON</span><span class="new" id="newScan" style="margin-left:6px">New scan</span></div>
+      <div class="root" id="root"></div>
+      <div class="verdict" id="verdict"></div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="tabs">
+      <div class="tab on" data-f="vuln">Exploitable</div>
+      <div class="tab" data-f="safe">Proven safe</div>
+      <div class="tab" data-f="undecided">Undecided</div>
+      <div class="tab" data-f="weak">State only</div>
+      <div class="tab" data-f="secrets" id="tabSecrets">Secrets</div>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+  <div class="panel" id="right">
+    <div class="close" id="close">&times;</div>
+    <div class="body" id="detail"></div>
+  </div>
+  <div id="spaceinfo">
+    <div class="legend">
+      <span><i style="background:#ff3b5c"></i>exploitable (path reached AND forbidden zone)</span>
+      <span><i style="background:#2ee6a6"></i>reachable, safe</span>
+      <span><i style="background:#a78bfa;opacity:.6"></i>forbidden zone, unreachable</span>
+      <span><i style="background:#1d2635"></i>off the path</span>
+    </div>
+    <div class="f" id="spacef"></div>
+  </div>
+  <div id="hint">drag to rotate &middot; scroll to zoom &middot; click a node for details</div>
+</div>
+<div id="tip"></div>
+<div id="mathfeed">
+  <div class="fh"><b>Z3 SOLVER LOG</b><span id="feedcount"></span><span class="sp"></span>
+    <button id="feedFollow" title="keep scrolling to the newest line">follow</button>
+    <button id="feedCopy">copy</button><button id="feedDl">download</button><button id="feedClose" class="hidden">close</button></div>
+  <div id="feedbody"></div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+try { await Promise.race([Promise.all([document.fonts.load("600 20px Orbitron"), document.fonts.load("600 20px 'JetBrains Mono'"), document.fonts.load("400 12px 'JetBrains Mono'")]), new Promise((r) => setTimeout(r, 2500))]); } catch (_) {}
+const EMBEDDED = /*__EMBEDDED_DATA__*/null;
+const TOKEN = /*__TOKEN__*/"";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const COLORS = { entry: 0x39c5ff, func: 0x5f7090, vuln: 0xff3b5c, weak: 0xffb020, safe: 0x2ee6a6, undecided: 0xa78bfa };
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+
+let DATA = null, selected = null, mode = "map", filter = "vuln", view = "boot";
+
+// --------------------------------------------------------------- API
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { headers: { "X-Token": TOKEN } }
+    : { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+async function getSpace(kind, id) {
+  if (EMBEDDED) return (EMBEDDED.spaces || {})[(kind === "finding" ? "f" : "s") + id] || { axes: [], grid: [], note: "space not precomputed" };
+  return api(`/api/space?${kind}=${id}`);
+}
+
+// --------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x05070b);
+$("#stage").appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 2000);
+camera.position.set(0, 30, 92);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.autoRotate = true; controls.autoRotateSpeed = 0.35;
+
+const mapScene = new THREE.Scene(), spaceScene = new THREE.Scene(), idleScene = new THREE.Scene();
+for (const sc of [mapScene, spaceScene, idleScene]) {
+  sc.fog = new THREE.FogExp2(0x05070b, 0.0085);
+  sc.add(new THREE.AmbientLight(0x8899bb, 0.55));
+  const d = new THREE.DirectionalLight(0xffffff, 1.1); d.position.set(20, 40, 30); sc.add(d);
+  sc.add(starfield());
+}
+function starfield() {
+  const g = new THREE.BufferGeometry(), n = 1400, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = 260 + Math.random() * 500, t = Math.random() * Math.PI * 2, u = Math.acos(2 * Math.random() - 1);
+    p.set([r * Math.sin(u) * Math.cos(t), r * Math.cos(u), r * Math.sin(u) * Math.sin(t)], i * 3);
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color: 0x3a4a66, size: 1.3, sizeAttenuation: true }));
+}
+function glowTexture(hex) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const col = new THREE.Color(hex), rgb = `${col.r * 255 | 0},${col.g * 255 | 0},${col.b * 255 | 0}`;
+  g.addColorStop(0, `rgba(${rgb},.9)`); g.addColorStop(.25, `rgba(${rgb},.35)`); g.addColorStop(1, `rgba(${rgb},0)`);
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+function textSprite(text, color = "#d6dfeb", size = 26, bg = null, k = 1) {
+  const c = document.createElement("canvas"), x = c.getContext("2d");
+  x.font = `600 ${size}px JetBrains Mono, Menlo, monospace`;
+  const w = Math.ceil(x.measureText(text).width) + 20, h = size + 16;
+  c.width = w; c.height = h;
+  x.font = `600 ${size}px JetBrains Mono, Menlo, monospace`;
+  if (bg) { x.fillStyle = bg; x.beginPath(); x.roundRect(0, 0, w, h, 8); x.fill(); }
+  x.fillStyle = color; x.textBaseline = "middle"; x.fillText(text, 10, h / 2 + 1);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  s.scale.set((w / 28) * k, (h / 28) * k, 1);
+  return s;
+}
+
+// --------------------------------------------------------------- idle / scanning scene
+const core = new THREE.Group(); idleScene.add(core);
+const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(14, 1), new THREE.MeshBasicMaterial({ color: 0x39c5ff, wireframe: true, transparent: true, opacity: 0.22 }));
+const inner = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 0), new THREE.MeshStandardMaterial({ color: 0x0d1a2a, emissive: 0x39c5ff, emissiveIntensity: 0.25, flatShading: true }));
+const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(0x39c5ff), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+coreGlow.scale.setScalar(46);
+const orbit = [];
+for (let i = 0; i < 90; i++) {
+  const red = Math.random() < 0.15;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(red ? 0.35 : 0.18, 8, 8), new THREE.MeshBasicMaterial({ color: red ? 0xff3b5c : 0x5f90c0 }));
+  orbit.push({ m, r: 18 + Math.random() * 16, a: Math.random() * 6.28, b: Math.random() * 6.28, s: 0.1 + Math.random() * 0.3 });
+  core.add(m);
+}
+core.add(shell, inner, coreGlow);
+let scanSpeed = 0.2;
+
+// --------------------------------------------------------------- math field: symbols, formulas, wave surface
+const GLYPHS = ["\u2200", "\u2203", "\u2227", "\u2228", "\u00ac", "\u22a2", "\u22a8", "\u2208", "\u2209", "\u2286", "\u2211", "\u222b", "\u2202", "\u2207",
+  "\u03bb", "\u03c0", "\u221e", "\u2261", "\u2260", "\u2264", "\u22a5", "\u22a4", "\u2124", "\u211d", "\u2115", "\u03c6", "\u03c8", "\u0394", "\u2205", "\u21d2"];
+const FORMULAS = ["PC \u2227 V \u22a8 \u22a5", "\u2203x. PC(x) \u2227 V(x)", "SAT \u21d2 witness", "UNSAT \u21d2 proof",
+  "\u2200i: 0 \u2264 i < n", "len(s) \u2265 64", "\u03c6 \u22a2 \u03c8", "(\u00aca \u2228 b) \u2227 c", "x \u2208 [-2\u00b3\u00b9, 2\u00b3\u00b9)",
+  "';' \u2208 argv[2]", "div(a, b) \u21d2 b \u2260 0", "\u22a2 auth(u) \u2192 delete(r)", "\u2207\u00b7F = 0", "e^(i\u03c0) + 1 = 0",
+  "\u03bbx. f(g(x))", "\u2211 paths = \u22c3 PC\u1d62", "Z3 \u22a8 unsat", "\u2203m: m \u22a8 PC \u2227 V"];
+function makeMathField(scene, count, dim) {
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    const formula = Math.random() < 0.28;
+    const txt = formula ? FORMULAS[i % FORMULAS.length] : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    const red = Math.random() < 0.12;
+    const s = textSprite(txt, red ? "#ff6b84" : formula ? "#7fd8ff" : "#5fa8d0", formula ? 24 : 40, null, formula ? 0.9 : 1.2);
+    s.material.opacity = 0; s.material.blending = THREE.AdditiveBlending;
+    const r = 30 + Math.random() * 70, th = Math.random() * 6.28, ph = (Math.random() - 0.5) * 1.6;
+    s.position.set(Math.cos(th) * r, Math.sin(ph) * r * 0.5, Math.sin(th) * r);
+    items.push({ s, v: new THREE.Vector3((Math.random() - 0.5) * 0.03, 0.01 + Math.random() * 0.025, (Math.random() - 0.5) * 0.03),
+                 life: Math.random() * 10, span: 7 + Math.random() * 8, max: (formula ? 0.75 : 0.55) * dim });
+    scene.add(s);
+  }
+  return items;
+}
+function animateMathField(items, dt, speed) {
+  for (const it of items) {
+    it.life += dt * (0.6 + speed);
+    const k = (it.life % it.span) / it.span;
+    it.s.material.opacity = Math.sin(k * Math.PI) * it.max;
+    it.s.position.addScaledVector(it.v, 1 + speed * 2);
+    if (k < 0.01) {
+      const r = 30 + Math.random() * 70, th = Math.random() * 6.28;
+      it.s.position.set(Math.cos(th) * r, -25 + Math.random() * 30, Math.sin(th) * r);
+    }
+  }
+}
+const idleMath = makeMathField(idleScene, 70, 1);
+const mapMath = makeMathField(mapScene, 40, 0.45);
+// rippling surface z = sin(x)cos(y): a "function plot" below the scene
+function makeWave(scene, y, opacity) {
+  const g = new THREE.PlaneGeometry(220, 220, 64, 64);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x39c5ff, wireframe: true, transparent: true, opacity }));
+  m.rotation.x = -Math.PI / 2; m.position.y = y; scene.add(m);
+  return { m, base: Float32Array.from(g.attributes.position.array) };
+}
+function animateWave(w, t, amp) {
+  const p = w.m.geometry.attributes.position, a = p.array, b = w.base;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = b[i], y = b[i + 1], d = Math.hypot(x, y);
+    a[i + 2] = (Math.sin(x * 0.07 + t * 0.9) * Math.cos(y * 0.07 + t * 0.6) * 2.2 + Math.sin(d * 0.12 - t * 1.6) * 1.4) * amp;
+  }
+  p.needsUpdate = true;
+}
+const idleWave = makeWave(idleScene, -32, 0.13);
+// a Lissajous curve traced around the core
+const lissN = 600, lissGeo = new THREE.BufferGeometry();
+lissGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(lissN * 3), 3));
+const liss = new THREE.Line(lissGeo, new THREE.LineBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.35 }));
+idleScene.add(liss);
+function animateLiss(t) {
+  const a = lissGeo.attributes.position.array;
+  for (let i = 0; i < lissN; i++) {
+    const u = (i / lissN) * Math.PI * 2;
+    a[i * 3] = Math.sin(3 * u + t * 0.3) * 24;
+    a[i * 3 + 1] = Math.sin(4 * u) * 12;
+    a[i * 3 + 2] = Math.cos(5 * u + t * 0.2) * 24;
+  }
+  lissGeo.attributes.position.needsUpdate = true;
+  liss.rotation.y = t * 0.05;
+}
+// live solver feed: every Z3 query made by the analysis, shown slowly on the right
+const feedLines = [], feedQueue = [];
+let feedSince = 0, lastShown = 0, lastReal = 0, curFile = "", curWhat = "";
+const feedBox = () => $("#feedbody");
+let follow = true;
+$("#feedbody").addEventListener("scroll", () => {
+  const b = $("#feedbody"); follow = b.scrollHeight - b.scrollTop - b.clientHeight < 30;
+  $("#feedFollow").style.borderColor = follow ? "var(--cyan)" : "";
+});
+$("#feedFollow").onclick = () => { follow = true; const b = $("#feedbody"); b.scrollTop = b.scrollHeight; };
+function feedText() { return [...$("#feedbody").children].map((d) => d.textContent).join("\n"); }
+$("#feedCopy").onclick = async () => {
+  let txt = feedText();
+  if (!EMBEDDED) { try { txt = await (await fetch("/api/log?format=text", { headers: { "X-Token": TOKEN } })).text(); } catch (e) {} }
+  navigator.clipboard?.writeText(txt); $("#feedCopy").textContent = "copied"; setTimeout(() => ($("#feedCopy").textContent = "copy"), 1500);
+};
+$("#feedDl").onclick = async () => {
+  let txt = feedText();
+  if (!EMBEDDED) { try { txt = await (await fetch("/api/log?format=text", { headers: { "X-Token": TOKEN } })).text(); } catch (e) {} }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" }));
+  a.download = "bel-solver-log.txt"; a.click();
+};
+$("#feedClose").onclick = () => toggleLog(false);
+async function toggleLog(on) {
+  const box = $("#mathfeed");
+  on = on ?? !box.classList.contains("on");
+  $("#m-log").classList.toggle("on", on);
+  if (!on) { box.classList.remove("on", "results"); return; }
+  box.classList.add("on", "results"); show("#feedClose", true);
+  const body = $("#feedbody"); body.innerHTML = "<div class='fl'><span class='k'>loading the solver log...</span></div>";
+  if (EMBEDDED) { body.innerHTML = "<div class='fl'><span class='k'>the solver log is not included in exported HTML files</span></div>"; return; }
+  const r = await api("/api/log"); body.innerHTML = ""; lastKey = "";
+  for (const e of r.events) feedShow(e, true);
+  $("#feedcount").textContent = `${r.total} queries${r.total > r.events.length ? ` (last ${r.events.length} shown; copy/download = all)` : ""}`;
+  body.scrollTop = body.scrollHeight;
+}
+function feedPush(evs) {
+  for (const e of evs) { feedQueue.push(e); feedSince = Math.max(feedSince, e.seq); }
+  // keep every SAT hit, thin out the rest when the queue grows
+  while (feedQueue.length > 160) {
+    const i = feedQueue.findIndex((e) => e.result !== "sat");
+    feedQueue.splice(i < 0 ? 0 : i, 1);
+  }
+}
+function feedLine(e) {
+  const tag = { unsat: "unsat", sat: "SAT", parse: "parse", unknown: "undec", busy: "busy" }[e.result] || e.result;
+  const end = e.result === "sat" ? "\u21d2 witness" : e.result === "unsat" ? "\u22a8 \u22a5" : "";
+  const div = document.createElement("div");
+  div.className = "fl" + (e.result === "sat" ? " hit" : "");
+  div.innerHTML = `<span class="r ${e.result}">[${esc(tag)}]</span><span class="x">${esc(e.file)}${e.line ? ":" + e.line : ""}</span>  ` +
+    (e.rule ? `<span class="k">${esc(e.rule)}</span>  ` : "") + `<span class="f">${esc(e.formula)}</span> <span class="k">${end}</span>`;
+  return div;
+}
+let lastKey = "", lastCount = 1;
+function shortFile(f) { const p = String(f || "").split("/"); return p.slice(-2).join("/"); }
+function feedShow(e, bulk) {
+  const box = feedBox();
+  const key = `${e.result}|${e.file}|${e.line}|${e.rule}|${e.formula}`;
+  if (key === lastKey && box.lastChild) {
+    lastCount++;
+    let c = box.lastChild.querySelector(".cnt");
+    if (!c) { c = document.createElement("span"); c.className = "cnt k"; box.lastChild.appendChild(c); }
+    c.textContent = `  \u00d7${lastCount}`;
+    return;
+  }
+  lastKey = key; lastCount = 1;
+  box.appendChild(feedLine(Object.assign({}, e, { file: shortFile(e.file) })));
+  if (!bulk) {
+    while (box.children.length > 1500) box.removeChild(box.firstChild);
+    if (follow) box.scrollTop = box.scrollHeight;
+  }
+}
+function feedTick(t) {
+  if (view !== "progress") return;
+  const now = performance.now();
+  if (feedQueue.length && now - lastShown > Math.max(90, 260 - feedQueue.length * 2)) {
+    feedShow(feedQueue.shift()); lastShown = now; lastReal = now;
+  } else if (!feedQueue.length && now - lastShown > 2500 && now - lastReal > 2500 && curFile) {
+    // no query finished for a while: say honestly what the engine is busy with
+    feedShow({ result: "busy", file: curFile, line: 0, rule: "",
+               formula: `exploring paths of ${curWhat || "this entry point"} (${((now - lastReal) / 1000).toFixed(0)}s since the last answer)` });
+    lastShown = now;
+  }
+}
+
+// --------------------------------------------------------------- attack map (3D graph)
+let mapRoot = null, pickables = [], particles = [], pulsing = [], nodeObjs = {}, edgeObjs = [], focusOn = false;
+function clearMap() {
+  if (mapRoot) mapScene.remove(mapRoot);
+  mapRoot = new THREE.Group(); mapScene.add(mapRoot);
+  pickables = []; particles = []; pulsing = []; nodeObjs = {}; edgeObjs = []; ring.visible = false;
+  if (spaceGroup) { spaceScene.remove(spaceGroup); spaceGroup = null; spaceCells = []; }
+}
+function buildMap() {
+  clearMap();
+  const { nodes, edges } = DATA.graph;
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const out = {}; edges.forEach((e) => (out[e.source] ||= []).push(e.target));
+  const depth = {};
+  const q = nodes.filter((n) => n.kind === "entry").map((n) => n.id);
+  q.forEach((id) => (depth[id] = 0));
+  for (let i = 0; i < q.length; i++) for (const t of out[q[i]] || []) if (depth[t] === undefined) { depth[t] = depth[q[i]] + 1; q.push(t); }
+  const maxD = Math.max(1, ...nodes.filter((n) => !["vuln", "safe", "weak", "undecided"].includes(n.kind)).map((n) => depth[n.id] ?? 0)) + 1;
+  nodes.forEach((n) => { if (["vuln", "safe", "weak", "undecided"].includes(n.kind)) depth[n.id] = maxD; else depth[n.id] ??= 0; });
+  const layers = {}; nodes.forEach((n) => (layers[depth[n.id]] ||= []).push(n));
+  const span = 15;
+  for (const [d, arr] of Object.entries(layers)) {
+    arr.sort((a, b) => (a.kind > b.kind ? 1 : -1) || String(a.file).localeCompare(String(b.file)));
+    const R = 5 + Math.sqrt(arr.length) * 4.2;
+    arr.forEach((n, i) => {
+      const a = (i / arr.length) * Math.PI * 2 + d * 0.7;
+      n.pos = new THREE.Vector3((d - maxD / 2) * span, Math.sin(a) * R * 0.8, Math.cos(a) * R);
+      if (arr.length === 1) n.pos.set((d - maxD / 2) * span, 0, 0);
+    });
+  }
+  const grid = new THREE.GridHelper(260, 52, 0x16202e, 0x0d141f); grid.position.y = -28; mapRoot.add(grid);
+  for (const e of edges) {
+    const a = byId[e.source]?.pos, b = byId[e.target]?.pos; if (!a || !b) continue;
+    const mid = a.clone().lerp(b, 0.5); mid.y += 3 + a.distanceTo(b) * 0.08;
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    const col = e.kind === "vuln" ? 0xff3b5c : e.kind === "weak" ? 0xffb020 : e.kind === "safe" ? 0x1f6b54 : 0x34435c;
+    const g = new THREE.BufferGeometry().setFromPoints(curve.getPoints(40));
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: e.kind === "vuln" ? 0.75 : 0.35 }));
+    mapRoot.add(line);
+    const eo = { s: e.source, t: e.target, objs: [line] };
+    edgeObjs.push(eo);
+    if (e.kind === "vuln" || e.kind === "weak") {
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: col }));
+        mapRoot.add(m); particles.push({ m, curve, t: k / 3, speed: 0.18 + Math.random() * 0.08 }); eo.objs.push(m);
+      }
+    }
+  }
+  for (const n of nodes) {
+    let geo;
+    if (n.kind === "entry") geo = new THREE.IcosahedronGeometry(1.3, 0);
+    else if (n.kind === "func") geo = new THREE.SphereGeometry(0.75, 20, 20);
+    else if (n.kind === "safe" || n.kind === "undecided") geo = new THREE.OctahedronGeometry(0.9, 0);
+    else geo = new THREE.SphereGeometry(1.25, 28, 28);
+    const col = COLORS[n.kind];
+    const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: n.kind === "func" ? 0.15 : 0.55, roughness: 0.35, metalness: 0.2 });
+    const mesh = new THREE.Mesh(geo, mat); mesh.position.copy(n.pos); mesh.userData = n;
+    mapRoot.add(mesh); pickables.push(mesh);
+    nodeObjs[n.id] = [mesh];
+    if (n.kind !== "func") {
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      halo.scale.setScalar(n.kind === "vuln" ? 9 : 5); halo.position.copy(n.pos); mapRoot.add(halo); nodeObjs[n.id].push(halo);
+      if (n.kind === "vuln" || n.kind === "weak") pulsing.push({ mesh, halo, ph: Math.random() * 6 });
+    }
+    if (n.kind !== "func" || nodes.length < 40) {
+      const label = ["vuln", "weak", "safe", "undecided"].includes(n.kind) ? `${n.label}  ${n.file}:${n.line}` : `${n.label}()`;
+      const s = textSprite(label, n.kind === "vuln" ? "#ff9aab" : n.kind === "safe" ? "#7cf2c9" : n.kind === "entry" ? "#8fdcff" : "#9fb0c8", 22);
+      s.position.copy(n.pos).add(new THREE.Vector3(0, n.kind === "vuln" ? 2.4 : 1.9, 0)); mapRoot.add(s); nodeObjs[n.id].push(s);
+    }
+  }
+  if (!nodes.length) mapRoot.add(textSprite("no sensitive point reached", "#7b8aa3", 28));
+}
+
+// --------------------------------------------------------------- input space
+let spaceGroup = null, spaceCells = [], spaceT0 = 0;
+async function showSpace(kind, id) {
+  setMode("space"); flyTo = null; controls.autoRotate = false;
+  if (spaceGroup) { spaceScene.remove(spaceGroup); pickables = pickables.filter((m) => !m.userData.cell); }
+  spaceGroup = new THREE.Group(); spaceScene.add(spaceGroup); spaceCells = [];
+  $("#spacef").innerHTML = "computing the space with Z3...";
+  const sp = await getSpace(kind, id);
+  const ax = sp.axes || [];
+  if (!ax.length) { $("#spacef").textContent = sp.note || "no dimension to draw"; return; }
+  const xs = ax[0].values, ys = ax[1] ? ax[1].values : [null];
+  const cell = (n) => Math.min(4, Math.max(1.1, 26 / n));
+  const SX = cell(xs.length), SZ = ys.length === 1 ? 3 : cell(ys.length);
+  const W = xs.length * SX, D = ys.length * SZ, LK = 0.75;
+  const mats = {
+    E: new THREE.MeshStandardMaterial({ color: 0xff3b5c, emissive: 0xff3b5c, emissiveIntensity: 0.7, roughness: 0.3 }),
+    R: new THREE.MeshStandardMaterial({ color: 0x2ee6a6, emissive: 0x2ee6a6, emissiveIntensity: 0.25, roughness: 0.5 }),
+    F: new THREE.MeshStandardMaterial({ color: 0xa78bfa, emissive: 0xa78bfa, emissiveIntensity: 0.35, transparent: true, opacity: 0.32 }),
+    U: new THREE.MeshStandardMaterial({ color: 0x1d2635, roughness: 0.9 }),
+    "?": new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.9 }),
+  };
+  const H = { E: 3.2, R: 0.9, F: 1.6, U: 0.14, "?": 0.3 };
+  const geo = new THREE.BoxGeometry(SX * 0.9, 1, SZ * 0.9), edgeGeo = new THREE.EdgesGeometry(geo);
+  sp.grid.forEach((row, j) => row.forEach((c, i) => {
+    const m = new THREE.Mesh(geo, mats[c]);
+    m.position.set(i * SX - W / 2 + SX / 2, 0, j * SZ - D / 2 + SZ / 2); m.scale.y = 0.001;
+    m.userData = { cell: c, x: xs[i], y: ys[j], ax };
+    spaceGroup.add(m); pickables.push(m);
+    if (c === "F") m.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.5 })));
+    spaceCells.push({ m, h: H[c], c, delay: (i + j) * 0.025 });
+  }));
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(W + 4, D + 4), new THREE.MeshBasicMaterial({ color: 0x0b1018 }));
+  base.rotation.x = -Math.PI / 2; base.position.y = -0.02; spaceGroup.add(base);
+  const fmtv = (a, v) => (a.kind === "bool" ? (v ? "yes" : "no") : String(v));
+  const lx = textSprite(ax[0].label + "  \u2192", "#8fdcff", 22, null, LK); lx.position.set(0, 0.2, D / 2 + 3.2); spaceGroup.add(lx);
+  const step = Math.max(1, Math.ceil(xs.length / 9));
+  xs.forEach((v, i) => { if (i % step === 0 || i === xs.length - 1) { const s = textSprite(fmtv(ax[0], v), "#7b8aa3", 20, null, LK * 0.8); s.position.set(i * SX - W / 2 + SX / 2, 0.2, D / 2 + 1.4); spaceGroup.add(s); } });
+  if (ax[1]) {
+    const ly = textSprite(ax[1].label + "  \u2192", "#8fdcff", 22, null, LK); ly.position.set(-W / 2 - 2.2, 0.2, 0);
+    ly.material.rotation = Math.PI / 2; spaceGroup.add(ly);
+    const st = Math.max(1, Math.ceil(ys.length / 9));
+    ys.forEach((v, j) => { if (j % st === 0 || j === ys.length - 1) { const s = textSprite(fmtv(ax[1], v), "#7b8aa3", 20, null, LK * 0.8); s.position.set(-W / 2 - 0.9, 0.2, j * SZ - D / 2 + SZ / 2); spaceGroup.add(s); } });
+  }
+  spaceT0 = performance.now() / 1000;
+  const n = { E: 0, R: 0, F: 0 }; sp.grid.flat().forEach((c) => n[c] !== undefined && n[c]++);
+  $("#spacef").innerHTML =
+    `<div>forbidden zone: <b>${esc(sp.forbidden)}</b></div>` +
+    (sp.path?.length ? `<div style="margin-top:4px">path: <u>${esc(sp.path.join("  AND  "))}</u></div>` : "") +
+    `<div style="margin-top:6px;color:var(--dim)">${n.E} exploitable cells &middot; ${n.R} safe &middot; ${n.F} forbidden but unreachable` +
+    `${sp.partial ? " &middot; partial (time limit)" : ""}</div>`;
+  controls.target.set(0, 0, 0);
+  const ext = Math.max(W, D);
+  camera.position.set(ext * 0.4, ext * 0.95 + 8, ext * 1.3 + 10);
+}
+
+// --------------------------------------------------------------- results UI
+function setMode(m) {
+  mode = m; flyTo = null;
+  $("#m-map").classList.toggle("on", m === "map");
+  $("#m-space").classList.toggle("on", m === "space");
+  $("#spaceinfo").style.display = m === "space" ? "block" : "none";
+  $("#hint").style.display = m === "space" ? "none" : "block";
+  if (m === "map") { controls.target.set(0, 0, 0); camera.position.set(0, 30, 92); }
+}
+$("#m-map").onclick = () => { toggleLog(false); setMode("map"); };
+$("#m-log").onclick = () => toggleLog();
+$("#m-space").onclick = () => {
+  toggleLog(false);
+  if (selected) showSpace(selected.kind, selected.id);
+  else { const f = DATA.findings[0]; if (f) { select("finding", f.id); showSpace("finding", f.id); } else setMode("space"); }
+};
+document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); t.classList.add("on");
+  filter = t.dataset.f; renderList();
+}));
+$("#close").onclick = () => { $("#right").classList.remove("open"); selected = null; ring.visible = false; renderList(); };
+
+function renderHeader() {
+  const c = DATA.coverage, v = DATA.verdict;
+  $("#root").textContent = c.root;
+  $("#verdict").className = "verdict " + (v.startsWith("VULN") || v.startsWith("NOTHING") ? "v" : v.startsWith("SAFE") ? "s" : "p");
+  $("#verdict").textContent = v;
+  const files = Object.values(c.files_by_language || {}).reduce((a, b) => a + b, 0);
+  const langs = Object.keys(c.files_by_language || {}).join(" + ") || "files";
+  $("#stats").innerHTML = [
+    [DATA.findings.filter((f) => f.attacker_controlled).length, "exploitable"], [DATA.safe_sites.length, "proven safe"], [c.proofs, "UNSAT proofs"],
+    [files, langs], [c.entries, "entry points"], [c.elapsed_s + "s", "time"],
+  ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+}
+function confChip(f) { return f.confidence === "high" ? "" : `<span class="chip a">${esc(f.confidence)} conf.</span>`; }
+const SEV_CHIP = { critical: "k", high: "h", medium: "m", low: "i" };
+function renderSecrets() {
+  const sc = DATA.secrets;
+  if (!sc) return `<div class="empty">Secrets were not searched in this scan. Turn on <b>Secrets &amp; indicators</b> in the options of a new scan.</div>`;
+  let h = `<div class="sec" style="font-size:10px;color:var(--faint);letter-spacing:1px;margin:4px 6px">SECRETS (${sc.secrets.length}) &middot; ${sc.files_scanned} files</div>`;
+  if (!sc.secrets.length) h += `<div class="empty">No secret found.</div>`;
+  sc.secrets.forEach((x, i) => {
+    h += `<div class="item ${selected?.kind === "secret" && selected.id === i ? "sel" : ""}" data-k="secret" data-id="${i}">
+      <div class="t"><span class="chip ${SEV_CHIP[x.severity] || "i"}">${esc(x.severity)}</span><span class="name">${esc(x.kind.replace(/_/g, " "))}</span></div>
+      <div class="s">${esc(x.file)}:${x.line} &middot; ${esc(x.masked)}</div></div>`;
+  });
+  for (const [kind, label] of [["url", "URLS"], ["ip", "IP ADDRESSES"], ["email", "E-MAILS"]]) {
+    const items = sc.indicators.map((x, i) => [x, i]).filter(([x]) => x.kind === kind);
+    if (!items.length) continue;
+    h += `<div style="font-size:10px;color:var(--faint);letter-spacing:1px;margin:14px 6px 4px">${label} (${items.length})</div>`;
+    for (const [x, i] of items) {
+      const tag = kind === "ip" ? x.scope : kind === "url" && x.internal ? "internal" : x.in_docs_only ? "docs" : "";
+      h += `<div class="item ${selected?.kind === "ind" && selected.id === i ? "sel" : ""}" data-k="ind" data-id="${i}">
+        <div class="t"><span class="name" style="font-family:var(--mono);font-weight:500;font-size:11.5px">${esc(x.value)}</span></div>
+        <div class="s">&times;${x.count} &middot; ${esc(x.locations[0].file)}:${x.locations[0].line}${tag ? " &middot; " + esc(tag) : ""}</div></div>`;
+    }
+  }
+  return h;
+}
+function renderList() {
+  const L = $("#list"); let h = "";
+  if (filter === "secrets") {
+    L.innerHTML = renderSecrets();
+    L.querySelectorAll(".item").forEach((el) => (el.onclick = () => select(el.dataset.k, +el.dataset.id, false)));
+    return;
+  }
+  if (filter === "vuln" || filter === "weak") {
+    const arr = DATA.findings.filter((f) => (filter === "vuln") === f.attacker_controlled);
+    if (!arr.length) h = `<div class="empty">${filter === "vuln" ? "No violation reachable by the attacker." : "No violation that depends only on internal state."}</div>`;
+    for (const f of arr) {
+      const c = f.classification || {};
+      h += `<div class="item ${selected?.kind === "finding" && selected.id === f.id ? "sel" : ""}" data-k="finding" data-id="${f.id}">
+        <div class="t"><span class="chip ${c.cwe ? "r" : "v"}">${esc(c.id)}</span><span class="name">${esc(c.name)}</span></div>
+        <div class="s">${esc(f.file)}:${f.line} &middot; ${esc(f.entry.split(".").pop())}() ${confChip(f)}</div></div>`;
+    }
+  } else {
+    const und = filter === "undecided", arr = und ? (DATA.undecided_sites || []) : DATA.safe_sites;
+    if (!arr.length) h = `<div class="empty">${und ? "No undecided point: Z3 reached a verdict everywhere." : "No point proven safe."}</div>`;
+    else if (und) h = `<div class="empty">Z3 hit its time limit on some paths here: no witness was found, but there is no proof either. Raise the time per entry point or lower the loop unrolling.</div>`;
+    for (const s of arr) {
+      const c = s.classification || {};
+      h += `<div class="item ${selected?.kind === "site" && selected.id === s.site ? "sel" : ""}" data-k="site" data-id="${s.site}">
+        <div class="t"><span class="chip ${und ? "v" : "g"}">${esc(c.id)}</span><span class="name">${esc(s.code)}</span></div>
+        <div class="s">${esc(s.file)}:${s.line} &middot; ${s.paths_unsat} UNSAT${und ? ` &middot; ${s.unknown} unknown` : " paths"}</div></div>`;
+    }
+  }
+  for (const why of Object.values(DATA.coverage.missing || {})) h += `<div class="msg err" style="margin-top:10px">${esc(why)}</div>`;
+  if (DATA.errors?.length && filter === "vuln") h += `<div class="msg warn" style="margin-top:10px">${DATA.errors.length} files could not be parsed. First: ${esc(DATA.errors[0][0])}<br>${esc(DATA.errors[0][1])}</div>`;
+  L.innerHTML = h;
+  L.querySelectorAll(".item").forEach((el) => (el.onclick = () => select(el.dataset.k, +el.dataset.id, true)));
+}
+function codeBlock(ctx, line) {
+  return `<pre class="code">${(ctx || []).map(([n, t]) => `<span class="ln ${n === line ? "hl" : ""}"><i>${n}</i>${esc(t)}</span>`).join("")}</pre>`;
+}
+function chainHtml(c) {
+  if (!c.cwe) return `<div class="chain">no classification rule: features ${esc(JSON.stringify(c.features || {}))}</div>`;
+  return `<div class="chain">${(c.chain || []).map((x) => `<a target="_blank" rel="noopener" href="https://cwe.mitre.org/data/definitions/${x}.html">CWE-${x}</a>`).join(" &larr; ")}
+    ${c.match !== "specific" ? `&nbsp;<span class="chip v">${esc(c.match)}</span>` : ""}</div>`;
+}
+const SECRET_FIX = {
+  private_key: "Remove the key from the repository, revoke it and generate a new one; load keys from a secret manager or a file outside the code.",
+  url_credentials: "Move the credentials to environment variables or a secret manager and rotate the password.",
+  hardcoded_secret: "Move the value to environment variables or a secret manager, rotate it, and purge it from the git history.",
+  jwt: "A real token in the code can be replayed: remove it and invalidate the session / key that signed it.",
+};
+function secretDetail(i) {
+  const x = DATA.secrets.secrets[i];
+  return `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip ${SEV_CHIP[x.severity] || "i"}">${esc(x.severity)}</span><span class="chip i">secret</span></div>
+    <h2>${esc(x.description)}</h2><div class="loc">${esc(x.file)}:${x.line}</div>
+    <h3>Value (masked)</h3><div class="secval" id="secval">${esc(x.masked)}</div>
+    ${EMBEDDED ? "" : `<div class="btnrow"><button class="btn ghost" id="reveal">Reveal value</button></div>`}
+    <h3>Code</h3><div class="step open nodot"><pre class="code"><span class="ln hl"><i>${x.line}</i>${esc(x.code)}</span></pre></div>
+    <h3>What to do</h3><div class="fix">${esc(SECRET_FIX[x.kind] || "Revoke / rotate this credential, remove it from the code and from the git history (it stays in old commits), and load it from a secret manager or environment variables.")}</div>
+    <h3>How it was found</h3><div style="font-size:12px;line-height:1.5;color:var(--dim)">Pattern matching on the source text (not a formal proof). Values are masked in reports and in the JSON export.</div>`;
+}
+function indicatorDetail(i) {
+  const x = DATA.secrets.indicators[i];
+  const what = { url: "URL", ip: "IP address", email: "E-mail address" }[x.kind];
+  const extra = x.kind === "ip" ? `<div class="kv"><span>scope</span><span>${esc(x.scope)}</span></div>`
+    : x.kind === "url" ? `<div class="kv"><span>host</span><span>${esc(x.host)}</span><span>internal</span><span>${x.internal ? "yes" : "no"}</span></div>` : "";
+  return `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip c">${what}</span>${x.in_docs_only ? '<span class="chip i">only in docs</span>' : ""}</div>
+    <h2 style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(x.value)}</h2>
+    <h3>Details</h3>${extra}<div class="kv" style="margin-top:6px"><span>occurrences</span><span>${x.count}</span></div>
+    <h3>Where</h3>${x.locations.map((l) => `<div class="cond">${esc(l.file)}:${l.line}</div>`).join("")}
+    <h3>Why it matters</h3><div style="font-size:12px;line-height:1.5;color:var(--dim)">${
+      x.kind === "url" ? "Endpoints and services the code talks to: part of the attack surface, and internal hosts reveal the network layout."
+      : x.kind === "ip" ? "Hard-coded addresses reveal infrastructure; private and metadata addresses are SSRF targets."
+      : "Addresses of people or systems: useful for phishing and must be handled as personal data."}</div>`;
+}
+async function downloadFile(url, btnSel, label, fallback) {
+  const b = $(btnSel); if (b) b.textContent = "Preparing...";
+  const r = await fetch(url, { headers: { "X-Token": TOKEN } });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); if (b) b.textContent = e.error || "Export failed"; return; }
+  const name = (r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || fallback;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+  if (b) b.textContent = label;
+}
+function select(kind, id, focus) {
+  selected = { kind, id }; renderList();
+  const D = $("#detail"); let h = "";
+  if (kind === "secret" || kind === "ind") {
+    D.innerHTML = kind === "secret" ? secretDetail(id) : indicatorDetail(id);
+    $("#right").classList.add("open"); ring.visible = false; applyFocus();
+    if ($("#reveal")) $("#reveal").onclick = async () => {
+      const r = await api(`/api/secret?i=${id}`); $("#secval").textContent = r.value ?? "not available";
+    };
+    return;
+  }
+  if (kind === "finding") {
+    const f = DATA.findings.find((x) => x.id === id), c = f.classification || {};
+    const condLabel = { attacker: "attacker must", auth: "access control", state: "system state" };
+    const conds = ["attacker", "auth", "state"].flatMap((k) => (f.conditions[k] || []).map((t) => `<div class="cond ${k}"><small>${condLabel[k]}</small>${esc(t)}</div>`));
+    const wit = Object.entries(f.witness || {}).filter(([, v]) => v.category === "attacker");
+    h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip ${c.cwe ? "r" : "v"}">${esc(c.id)}</span>
+          ${f.attacker_controlled ? '<span class="chip r">reachable by the attacker</span>' : '<span class="chip a">internal state only</span>'} ${confChip(f)}</div>
+      <h2>${esc(c.name)}</h2><div class="loc">${esc(f.file)}:${f.line}</div>${chainHtml(c)}
+      ${f.evidence && f.features.property === "authz" ? `<h3>Evidence</h3><div class="ev">${esc(f.evidence)}</div>` : ""}
+      <h3>Exploitation path</h3><div class="timeline">${f.trace.map((t, i) => `
+        <div class="step ${t.kind} ${t.kind === "sink" ? "open" : ""}" data-i="${i}"><div><span class="n">${esc(t.file)}:${t.line}</span> &nbsp;${esc(t.note)}</div>
+        ${codeBlock(t.context, t.line)}</div>`).join("")}</div>
+      <h3>Exploitability conditions (minimal)</h3>${conds.join("") || '<div class="cond">none: any input that reaches this point</div>'}
+      ${f.power ? `<h3>Attacker power</h3><div style="font-size:12.5px;line-height:1.5">${esc(f.power)}</div>` : ""}
+      ${wit.length ? `<h3>Witness (concrete proof)</h3><div class="kv">${wit.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v.value)}</span>`).join("")}</div>` : ""}
+      <h3>Reproduce</h3><div class="repro"><button class="copy">copy</button>${esc(f.reproducer)}</div>
+      <h3>Fix</h3><div class="fix">${esc(f.fix)}</div>
+      <div class="btnrow"><button class="btn" id="go-space">Show the input space &rarr;</button>
+      ${EMBEDDED ? "" : `<button class="btn ghost" id="go-docx">Export Word</button><button class="btn ghost" id="go-fjson" title="everything about this finding, including the code on the path, for a second review (e.g. an AI)">Export JSON</button>`}</div>`;
+  } else {
+    const s = DATA.safe_sites.find((x) => x.site === id) || (DATA.undecided_sites || []).find((x) => x.site === id), c = s.classification || {};
+    if (s.unknown) {
+      h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip v">${esc(c.id)}</span><span class="chip v">undecided</span></div>
+      <h2>${esc(c.name)}</h2><div class="loc">${esc(s.file)}:${s.line}</div>${chainHtml(c)}
+      <h3>Code</h3><div class="step open nodot">${codeBlock(s.context, s.line)}</div>
+      <h3>Solver result</h3><div style="font-size:12.5px;line-height:1.55"><b style="color:var(--green)">${s.paths_unsat}</b> paths proven safe (UNSAT),
+        <b style="color:var(--violet)">${s.unknown}</b> paths where Z3 hit its time limit (<i>unknown</i>). No witness was found, but this is <b>not a proof</b>:
+        the point is still open. Raise the time per entry point, lower the loop unrolling, or review it by hand.</div>
+      <button class="btn" id="go-space">Show the input space &rarr;</button>`;
+    } else
+    h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip g">${esc(c.id)}</span><span class="chip g">proven safe</span></div>
+      <h2>${esc(c.name)}</h2><div class="loc">${esc(s.file)}:${s.line}</div>${chainHtml(c)}
+      <h3>Code</h3><div class="step open nodot">${codeBlock(s.context, s.line)}</div>
+      <h3>Proof</h3><div style="font-size:12.5px;line-height:1.55">On <b>${s.paths_unsat}</b> path${s.paths_unsat === 1 ? "" : "s"} reaching this point, Z3 proved that
+        <i>path AND forbidden zone</i> is <b style="color:var(--green)">unsatisfiable</b> (UNSAT): no input leads to the violation.
+        ${s.unknown ? `<br><span style="color:var(--amber)">${s.unknown} paths with unknown result (solver timeout).</span>` : ""}</div>
+      <button class="btn" id="go-space">Show the input space &rarr;</button>`;
+  }
+  D.innerHTML = h; $("#right").classList.add("open");
+  D.querySelectorAll(".step").forEach((el) => (el.onclick = () => el.classList.toggle("open")));
+  const cp = D.querySelector(".copy");
+  if (cp) cp.onclick = (ev) => { ev.stopPropagation(); navigator.clipboard?.writeText(DATA.findings.find((x) => x.id === id).reproducer); cp.textContent = "copied"; };
+  if ($("#go-space")) $("#go-space").onclick = () => showSpace(kind, id);
+  if ($("#go-docx")) $("#go-docx").onclick = () => downloadFile(`/api/finding.docx?id=${id}`, "#go-docx", "Export Word", "finding.docx");
+  if ($("#go-fjson")) $("#go-fjson").onclick = () => downloadFile(`/api/finding.json?id=${id}`, "#go-fjson", "Export JSON", "finding.json");
+  markNode(kind, id);
+  applyFocus();
+  if (mode === "space") showSpace(kind, id);
+  else if (focus) focusNode(kind, id);
+}
+function applyFocus() {
+  $("#m-focus").classList.toggle("on", focusOn);
+  let keep = null;
+  if (focusOn && selected && DATA?.graph) {
+    const ids = selected.kind === "finding" ? DATA.graph.paths?.[selected.id] : selected.kind === "site" ? DATA.graph.site_paths?.[selected.id] : null;
+    if (ids) keep = new Set(ids);
+  }
+  const pairs = new Set();
+  if (keep && selected) {
+    const ids = selected.kind === "finding" ? DATA.graph.paths[selected.id] : DATA.graph.site_paths[selected.id];
+    for (let i = 1; i < ids.length; i++) pairs.add(ids[i - 1] + "\u0000" + ids[i]);
+  }
+  for (const [id, objs] of Object.entries(nodeObjs)) for (const o of objs) o.visible = !keep || keep.has(id);
+  for (const e of edgeObjs) for (const o of e.objs) o.visible = !keep || pairs.has(e.s + "\u0000" + e.t);
+}
+$("#m-focus").onclick = () => {
+  focusOn = !focusOn;
+  if (focusOn && !selected) { const f = DATA?.findings.find((x) => x.attacker_controlled); if (f) select("finding", f.id, true); }
+  if (mode !== "map") setMode("map");
+  applyFocus();
+  if (focusOn && selected) focusNode(selected.kind, selected.id);
+};
+const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.07, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
+ring.visible = false; mapScene.add(ring);
+function markNode(kind, id) {
+  const n = DATA.graph.nodes.find((x) => (kind === "finding" ? x.finding === id : x.site === id));
+  ring.visible = !!n?.pos; if (n?.pos) ring.position.copy(n.pos);
+  return n;
+}
+let flyTo = null;
+function focusNode(kind, id) {
+  const n = markNode(kind, id);
+  if (!n?.pos) return;
+  controls.autoRotate = false;
+  flyTo = { target: n.pos.clone(), cam: n.pos.clone().add(new THREE.Vector3(16, 12, 38)), t: 0 };
+}
+
+// --------------------------------------------------------------- 3D interaction
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function pick(ev) {
+  if (view !== "results") return null;
+  mouse.x = (ev.clientX / innerWidth) * 2 - 1; mouse.y = -(ev.clientY / innerHeight) * 2 + 1;
+  ray.setFromCamera(mouse, camera);
+  const vis = pickables.filter((m) => { let o = m; while (o.parent) o = o.parent; return o === (mode === "map" ? mapScene : spaceScene); });
+  return ray.intersectObjects(vis, false)[0]?.object;
+}
+renderer.domElement.addEventListener("pointermove", (ev) => {
+  const o = pick(ev), tip = $("#tip");
+  if (!o) { tip.style.display = "none"; document.body.style.cursor = ""; return; }
+  const u = o.userData; let t;
+  if (u.cell) {
+    const nm = { E: "EXPLOITABLE", R: "reachable, safe", F: "forbidden zone, unreachable", U: "off the path", "?": "not computed" }[u.cell];
+    t = `${esc(u.ax[0].label)} = ${esc(u.x)}${u.ax[1] ? `<br>${esc(u.ax[1].label)} = ${esc(u.y)}` : ""}<br><b>${nm}</b>`;
+  } else t = `<b>${esc(u.kind === "func" || u.kind === "entry" ? u.label + "()" : u.label)}</b><br>${esc(u.file || "")}${u.line ? ":" + u.line : ""}${u.title ? "<br>" + esc(u.title) : ""}`;
+  tip.innerHTML = t; tip.style.display = "block"; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 12 + "px";
+  document.body.style.cursor = "pointer";
+});
+renderer.domElement.addEventListener("click", (ev) => {
+  const o = pick(ev); if (!o || o.userData.cell) return;
+  const u = o.userData;
+  if (u.finding !== undefined) select("finding", u.finding, true);
+  else if (u.site !== undefined) select("site", u.site, true);
+});
+renderer.domElement.addEventListener("pointerdown", () => (controls.autoRotate = false));
+function frame() {
+  const open = view === "results" && $("#right").classList.contains("open");
+  const shift = view === "results" ? (358 - (open ? 468 : 14)) / 2 : 0;
+  camera.aspect = innerWidth / innerHeight;
+  camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight);
+  camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+  document.documentElement.style.setProperty("--shift", shift + "px");
+  $("#spaceinfo").style.right = (open ? 472 : 18) + "px";
+}
+addEventListener("resize", frame);
+new MutationObserver(frame).observe($("#right"), { attributes: true, attributeFilter: ["class"] });
+
+// --------------------------------------------------------------- views
+function setView(v) {
+  view = v;
+  show("#launcher", v === "launcher"); show("#progress", v === "progress"); show("#results", v === "results");
+  $("#tip").style.display = "none";
+  if (v === "progress") { $("#mathfeed").classList.add("on"); $("#mathfeed").classList.remove("results"); show("#feedClose", false); }
+  else { $("#mathfeed").classList.remove("on", "results"); feedQueue.length = 0; $("#m-log")?.classList.remove("on"); }
+  if (v !== "results") { controls.target.set(0, 0, 0); camera.position.set(0, 18, 78); controls.autoRotate = true; }
+  frame();
+}
+
+// --------------------------------------------------------------- launcher
+let cur = null, countTimer = null;
+const opt = { all_public: false, include_tests: false, include_deps: false, secrets: false };
+for (const [id, k] of [["#oPublic", "all_public"], ["#oTests", "include_tests"], ["#oDeps", "include_deps"], ["#oSecrets", "secrets"]])
+  $(id).onclick = () => { opt[k] = !opt[k]; $(id).classList.toggle("on", opt[k]); if (k === "include_deps" && cur) browse(cur.path); };
+const LANG_LABEL = { python: "Python", c: "C", typescript: "TS/JS", java: "Java", csharp: "C#", php: "PHP", go: "Go", cpp: "C++" };
+const folderSvg = (c) => `<svg width="16" height="14" viewBox="0 0 16 14"><path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3.6l1.6 1.8h5.8A1.5 1.5 0 0 1 15 4.3v7.2A1.5 1.5 0 0 1 13.5 13h-11A1.5 1.5 0 0 1 1 11.5z" fill="none" stroke="${c}" stroke-width="1.3"/></svg>`;
+async function browse(path) {
+  const r = await api(`/api/ls?path=${encodeURIComponent(path || "")}`);
+  cur = r; $("#pathIn").value = r.path; $("#selPath").textContent = r.path;
+  const parts = r.path.split("/").filter(Boolean);
+  $("#crumbs").innerHTML = `<span data-p="/">/</span>` + parts.map((p, i) => `<span data-p="/${parts.slice(0, i + 1).join("/")}">${esc(p)}</span>`).join("<i style='color:var(--faint)'>/</i>");
+  $("#crumbs").querySelectorAll("span").forEach((s) => (s.onclick = () => browse(s.dataset.p)));
+  const here = Object.entries(r.here || {}).map(([l, n]) => `${n} ${LANG_LABEL[l] || l}`).join(", ");
+  $("#dirs").innerHTML = (r.error ? `<div class="msg warn">${esc(r.error)}</div>` : "") +
+    (r.dirs.length ? "" : `<div class="empty">No subfolders here${here ? ` (this folder has ${esc(here)} files)` : ""}.</div>`) +
+    r.dirs.map((d) => `<div class="dir ${d.skip ? "skip" : ""}" data-p="${esc(d.path)}">${folderSvg(d.skip ? "#4a5872" : "#39c5ff")}<span>${esc(d.name)}</span>
+      <span class="go">${d.skip ? "skipped by the scan" : "open &rsaquo;"}</span></div>`).join("");
+  $("#dirs").querySelectorAll(".dir").forEach((el) => (el.onclick = () => browse(el.dataset.p)));
+  $("#counts").innerHTML = `<span class="chip c">counting files...</span>`;
+  $("#goBtn").disabled = true;
+  clearTimeout(countTimer);
+  countTimer = setTimeout(async () => {
+    const p = r.path, c = await api(`/api/count?path=${encodeURIComponent(p)}&deps=${opt.include_deps ? 1 : 0}`);
+    if (cur.path !== p) return;
+    const chips = Object.entries(c.by_language).map(([l, n]) => `<span class="chip ${l === "python" ? "c" : l === "c" ? "v" : "g"}">${n}${c.partial ? "+" : ""} ${LANG_LABEL[l] || l}</span>`);
+    $("#counts").innerHTML = chips.join("") || `<span class="chip a">no supported files (C, C++, Python, TS/JS, Java, C#, PHP, Go)</span>`;
+    $("#goBtn").disabled = !c.total;
+    if (opt.include_deps && c.total > 400) $("#lmsg").innerHTML = `<div class="msg warn">Dependencies included: ${c.total}${c.partial ? "+" : ""} files. Findings inside libraries are real code paths, but the scan will be long: lower the time per entry point.</div>`;
+    else if (c.total > 400) $("#lmsg").innerHTML = `<div class="msg warn">Large project (${c.total}${c.partial ? "+" : ""} files): consider a lower time per entry point, or excluding folders.</div>`;
+    else $("#lmsg").innerHTML = "";
+  }, 250);
+}
+$("#pathIn").addEventListener("keydown", (e) => { if (e.key === "Enter") browse($("#pathIn").value.trim()); });
+$("#upBtn").onclick = () => cur?.parent && browse(cur.parent);
+$("#homeBtn").onclick = () => browse("~");
+$("#backBtn").onclick = () => DATA && showResults();
+$("#goBtn").onclick = async () => {
+  const options = { timeout: +$("#oTimeout").value || 20, bound: +$("#oBound").value || 8, ...opt,
+    exclude: $("#oExclude").value.split(",").map((s) => s.trim()).filter(Boolean) };
+  const r = await api("/api/analyze", { path: cur.path, options });
+  if (!r.ok) { $("#lmsg").innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  startPolling();
+};
+async function openLauncher(state, message) {
+  state ||= await api("/api/state");
+  setView("launcher");
+  show("#backBtn", !!DATA);
+  $("#recent").innerHTML = (state.recent || []).map((p) => `<div data-p="${esc(p)}" title="${esc(p)}">${esc(p.replace(state.home, "~"))}</div>`).join("");
+  $("#recent").querySelectorAll("div").forEach((el) => (el.onclick = () => browse(el.dataset.p)));
+  await browse(state.path || (state.recent || [])[0] || state.home);
+  if (message) $("#lmsg").innerHTML = message;
+}
+$("#exportJson").onclick = async () => {
+  let doc;
+  if (EMBEDDED) doc = Object.fromEntries(Object.entries(EMBEDDED).filter(([k]) => !["graph", "spaces"].includes(k)));
+  else doc = await (await fetch("/api/export", { headers: { "X-Token": TOKEN } })).json();
+  const name = (String(doc.scanned_path || doc.coverage?.root || "scan").split("/").filter(Boolean).pop() || "scan")
+    .replace(/[^A-Za-z0-9_.-]/g, "_");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }));
+  a.download = `bel-${name}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+  a.click();
+  $("#exportJson").textContent = "Saved"; setTimeout(() => ($("#exportJson").textContent = "Export JSON"), 1600);
+};
+$("#newScan").onclick = () => { $("#right").classList.remove("open"); openLauncher(); };
+
+// --------------------------------------------------------------- progress
+let pollTimer = null;
+const fmtT = (s) => (s == null ? "-" : s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`);
+function startPolling() {
+  setView("progress"); scanSpeed = 1.2; feedSince = 0; feedQueue.length = 0; $("#feedbody").innerHTML = ""; follow = true; lastKey = "";
+  clearInterval(pollTimer);
+  pollTimer = setInterval(poll, 400); poll();
+}
+async function poll() {
+  const s = await api(`/api/state?since=${feedSince}`), p = s.progress || {};
+  if (s.feed) feedPush(s.feed);
+  curFile = p.file || curFile; curWhat = p.what || curWhat;
+  $("#feedcount").textContent = s.feed_seq ? `${s.feed_seq} queries` : "";
+  const pct = Math.min(100, (p.pct || 0) * 100);
+  $("#pPct").textContent = pct.toFixed(pct < 10 ? 1 : 0) + "%";
+  $("#arc").style.strokeDashoffset = 515.2 * (1 - pct / 100);
+  $("#pBar").style.width = pct + "%";
+  $("#pStage").textContent = p.stage || "starting";
+  $("#pWhat").textContent = (p.file ? p.file + "  \u203a  " : "") + (p.what || "");
+  $("#pEl").textContent = fmtT(p.elapsed);
+  $("#pEta").textContent = p.eta == null ? "estimating" : fmtT(p.eta);
+  $("#pStep").textContent = p.n ? `${Math.min(p.i + 1, p.n)}/${p.n}` : "-";
+  $("#pFound").textContent = p.found || 0;
+  $("#pPath").textContent = s.path || "";
+  if (s.status !== "running") {
+    clearInterval(pollTimer); scanSpeed = 0.2;
+    if (s.status === "done") { DATA = await api("/api/results"); showResults(); }
+    else if (s.status === "error") openLauncher(s, `<div class="msg err">The analysis failed: ${esc(s.error)}</div>`);
+    else openLauncher(s, `<div class="msg warn">Analysis cancelled.</div>`);
+  }
+}
+$("#cancelBtn").onclick = async () => { $("#cancelBtn").textContent = "Cancelling..."; await api("/api/cancel", {}); };
+
+// --------------------------------------------------------------- results
+function showResults() {
+  setView("results"); selected = null; $("#right").classList.remove("open");
+  focusOn = false;
+  renderHeader(); renderList(); buildMap(); setMode("map"); controls.autoRotate = true; applyFocus();
+  show("#tabSecrets", true);
+  if (DATA.secrets && DATA.secrets.secrets.length) $("#tabSecrets").textContent = `Secrets (${DATA.secrets.secrets.length})`;
+  else $("#tabSecrets").textContent = "Secrets";
+  const first = DATA.findings.find((f) => f.attacker_controlled);
+  if (first) setTimeout(() => select("finding", first.id, false), 900);
+}
+
+// --------------------------------------------------------------- animation
+const clock = new THREE.Clock();
+let lastT = 0;
+function loop() {
+  const t = clock.getElapsedTime(), dt = Math.min(0.05, t - lastT); lastT = t;
+  if (view === "results") {
+    if (ring.visible) { ring.rotation.x = t * 1.3; ring.rotation.y = t * 0.9; ring.scale.setScalar(1 + Math.sin(t * 4) * 0.06); }
+    for (const p of particles) { p.t = (p.t + 0.016 * p.speed * 2) % 1; p.m.position.copy(p.curve.getPoint(p.t)); }
+    for (const p of pulsing) { const k = 1 + Math.sin(t * 3 + p.ph) * 0.12; p.mesh.scale.setScalar(k); p.halo.material.opacity = 0.55 + Math.sin(t * 3 + p.ph) * 0.35; }
+    const now = performance.now() / 1000;
+    for (const c of spaceCells) {
+      const a = Math.min(1, Math.max(0, (now - spaceT0 - c.delay) / 0.6)), e = 1 - Math.pow(1 - a, 3);
+      let h = Math.max(0.001, c.h * e);
+      if (c.c === "E" && a >= 1) h = c.h * (1 + Math.sin(t * 3 + c.delay * 20) * 0.08);
+      c.m.scale.y = h; c.m.position.y = h / 2;
+    }
+    if (mode === "map") animateMathField(mapMath, dt, 0);
+    if (flyTo) {
+      flyTo.t = Math.min(1, flyTo.t + 0.03); const k = 1 - Math.pow(1 - flyTo.t, 3);
+      controls.target.lerp(flyTo.target, k * 0.2); camera.position.lerp(flyTo.cam, k * 0.2);
+      if (flyTo.t >= 1) flyTo = null;
+    }
+  } else {
+    shell.rotation.y += 0.002 + scanSpeed * 0.004; shell.rotation.x += 0.001;
+    inner.rotation.y -= 0.004 + scanSpeed * 0.01; inner.rotation.z += 0.002;
+    inner.material.emissiveIntensity = 0.25 + scanSpeed * 0.2 * (1 + Math.sin(t * 5)) / 2;
+    coreGlow.material.opacity = 0.35 + scanSpeed * 0.25 + Math.sin(t * 2) * 0.08;
+    animateMathField(idleMath, dt, scanSpeed);
+    animateWave(idleWave, t * (1 + scanSpeed), 1 + scanSpeed * 0.6);
+    animateLiss(t * (1 + scanSpeed * 2));
+    feedTick(t);
+    for (const o of orbit) {
+      o.a += o.s * 0.01 * (1 + scanSpeed * 3);
+      o.m.position.set(Math.cos(o.a) * o.r, Math.sin(o.a * 0.7 + o.b) * o.r * 0.45, Math.sin(o.a) * o.r);
+    }
+  }
+  controls.update();
+  renderer.render(view === "results" ? (mode === "map" ? mapScene : spaceScene) : idleScene, camera);
+  requestAnimationFrame(loop);
+}
+
+// --------------------------------------------------------------- boot
+frame(); loop();
+if (EMBEDDED) { DATA = EMBEDDED; $("#newScan").remove(); showResults(); }
+else {
+  const s = await api("/api/state");
+  if (s.status === "running") startPolling();
+  else if (s.status === "done") { DATA = await api("/api/results"); showResults(); }
+  else openLauncher(s);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+{
+  "comment": "Classification rules: from violation features to a CWE. The FIRST matching rule wins, so specific rules go before generic ones. 'when' keys are features emitted by the engine (property, op, memory, sink_kind, misuse, via, sensitive_kind, lang).",
+  "rules": [
+    {
+      "name": "out-of-bounds write (unsafe memory)",
+      "when": {
+        "property": "bounds",
+        "op": "write",
+        "memory": "unsafe"
+      },
+      "cwe": 787
+    },
+    {
+      "name": "out-of-bounds read (unsafe memory)",
+      "when": {
+        "property": "bounds",
+        "op": "read",
+        "memory": "unsafe"
+      },
+      "cwe": 125
+    },
+    {
+      "name": "unvalidated index (managed memory)",
+      "when": {
+        "property": "bounds",
+        "memory": "managed"
+      },
+      "cwe": 129
+    },
+    {
+      "name": "out-of-bounds access (generic)",
+      "when": {
+        "property": "bounds"
+      },
+      "cwe": 119,
+      "generic": true
+    },
+    {
+      "name": "division by zero",
+      "when": {
+        "property": "arith",
+        "op": "div"
+      },
+      "cwe": 369
+    },
+    {
+      "name": "arithmetic error (generic)",
+      "when": {
+        "property": "arith"
+      },
+      "cwe": 682,
+      "generic": true
+    },
+    {
+      "name": "OS command injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "shell"
+      },
+      "cwe": 78
+    },
+    {
+      "name": "SQL injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "sql"
+      },
+      "cwe": 89
+    },
+    {
+      "name": "path traversal",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "path"
+      },
+      "cwe": 22
+    },
+    {
+      "name": "code injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "code"
+      },
+      "cwe": 94
+    },
+    {
+      "name": "untrusted deserialization",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "deserialization"
+      },
+      "cwe": 502
+    },
+    {
+      "name": "SSRF",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "url"
+      },
+      "cwe": 918
+    },
+    {
+      "name": "PHP file inclusion",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "include"
+      },
+      "cwe": 98
+    },
+    {
+      "name": "open redirect",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "redirect"
+      },
+      "cwe": 601
+    },
+    {
+      "name": "template engine injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "template"
+      },
+      "cwe": 1336
+    },
+    {
+      "name": "cross-site scripting",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "html"
+      },
+      "cwe": 79
+    },
+    {
+      "name": "externally controlled format string",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "format"
+      },
+      "cwe": 134
+    },
+    {
+      "name": "header CRLF injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "header"
+      },
+      "cwe": 113
+    },
+    {
+      "name": "log injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "log"
+      },
+      "cwe": 117
+    },
+    {
+      "name": "stored (second-order) SSRF",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "url_stored"
+      },
+      "cwe": 918
+    },
+    {
+      "name": "NoSQL operator injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "nosql"
+      },
+      "cwe": 943
+    },
+    {
+      "name": "mass assignment",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "mass_assign"
+      },
+      "cwe": 915
+    },
+    {
+      "name": "prototype pollution",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "prototype"
+      },
+      "cwe": 1321
+    },
+    {
+      "name": "regular expression DoS",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "redos"
+      },
+      "cwe": 1333
+    },
+    {
+      "name": "regex injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "regex"
+      },
+      "cwe": 625
+    },
+    {
+      "name": "XML external entities",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "xml"
+      },
+      "cwe": 611
+    },
+    {
+      "name": "injection (generic)",
+      "when": {
+        "property": "dataflow"
+      },
+      "cwe": 74,
+      "generic": true
+    },
+    {
+      "name": "XML entity expansion enabled",
+      "when": {
+        "property": "misuse",
+        "misuse": "xxe"
+      },
+      "cwe": 611
+    },
+    {
+      "name": "JWT signature not verified",
+      "when": {
+        "property": "misuse",
+        "misuse": "jwt_no_verify"
+      },
+      "cwe": 347
+    },
+    {
+      "name": "TLS certificate not verified",
+      "when": {
+        "property": "misuse",
+        "misuse": "tls_no_verify"
+      },
+      "cwe": 295
+    },
+    {
+      "name": "unsafe YAML deserialization",
+      "when": {
+        "property": "misuse",
+        "misuse": "unsafe_yaml"
+      },
+      "cwe": 502
+    },
+    {
+      "name": "debug mode enabled",
+      "when": {
+        "property": "misuse",
+        "misuse": "debug_mode"
+      },
+      "cwe": 489
+    },
+    {
+      "name": "weak hash",
+      "when": {
+        "property": "misuse",
+        "misuse": "weak_hash"
+      },
+      "cwe": 328
+    },
+    {
+      "name": "non-cryptographic randomness",
+      "when": {
+        "property": "misuse",
+        "misuse": "weak_random"
+      },
+      "cwe": 338
+    },
+    {
+      "name": "shell=True",
+      "when": {
+        "property": "misuse",
+        "misuse": "shell_true"
+      },
+      "cwe": 78
+    },
+    {
+      "name": "dangerous function",
+      "when": {
+        "property": "misuse",
+        "misuse": "dangerous_function"
+      },
+      "cwe": 242
+    },
+    {
+      "name": "permissive CORS",
+      "when": {
+        "property": "misuse",
+        "misuse": "cors_any"
+      },
+      "cwe": 942
+    },
+    {
+      "name": "IDOR: authorization bypass through a user-controlled key",
+      "when": {
+        "property": "authz",
+        "sensitive_kind": "idor"
+      },
+      "cwe": 639
+    },
+    {
+      "name": "missing authorization",
+      "when": {
+        "property": "authz"
+      },
+      "cwe": 862
+    }
+  ]
+}

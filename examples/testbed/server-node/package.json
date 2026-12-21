@@ -1,0 +1,13 @@
+{
+  "name": "shop-server",
+  "private": true,
+  "description": "INTENTIONALLY VULNERABLE test target for BEL. Never deploy.",
+  "dependencies": {
+    "express": "^5.0.0",
+    "pg": "^8.0.0",
+    "jsonwebtoken": "^9.0.0",
+    "js-yaml": "^3.14.0",
+    "lodash": "^4.17.0",
+    "mongodb": "^6.0.0"
+  }
+}

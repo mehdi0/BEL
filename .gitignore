@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+packaging/work/
+packaging/.venv/
+dist/
+*.spec.bak
+proofs/
+*.sarif
+map.html
+out.json
+.DS_Store

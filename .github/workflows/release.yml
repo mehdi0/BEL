@@ -1,0 +1,85 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04,     script: unix }      # linux-x86_64, glibc 2.35+
+          - { os: ubuntu-22.04-arm, script: unix }      # linux-arm64,  glibc 2.35+
+          - { os: macos-14,         script: unix }      # macos-arm64
+          - { os: macos-15-intel,   script: unix }      # macos-x86_64
+          - { os: windows-2022,     script: windows }   # windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: build (macOS, Linux)
+        if: matrix.script == 'unix'
+        run: bash packaging/build.sh
+      - name: build (Windows)
+        if: matrix.script == 'windows'
+        shell: pwsh
+        run: ./packaging/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bel-${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "BEL $GITHUB_REF_NAME" --generate-notes
+
+  homebrew:
+    # Updates the formula in github.com/<owner>/homebrew-bel, so that `brew install <owner>/bel/bel` gets this release.
+    # Needs a repository secret HOMEBREW_TAP_TOKEN: a fine-grained token with "Contents: read and write" on that repo.
+    needs: publish
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: write and push the formula
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then echo "HOMEBREW_TAP_TOKEN not set: skipping the Homebrew tap"; exit 0; fi
+          VER="${GITHUB_REF_NAME#v}"
+          sha() { cut -d' ' -f1 "dist/bel-$VER-$1.tar.gz.sha256"; }
+          sed -e "s/@VERSION@/$VER/g" \
+              -e "s/@SHA_MACOS_ARM64@/$(sha macos-arm64)/" -e "s/@SHA_MACOS_X86_64@/$(sha macos-x86_64)/" \
+              -e "s/@SHA_LINUX_ARM64@/$(sha linux-arm64)/" -e "s/@SHA_LINUX_X86_64@/$(sha linux-x86_64)/" \
+              packaging/homebrew/bel.rb.template > bel.rb
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${GITHUB_REPOSITORY_OWNER}/homebrew-bel.git" tap
+          mkdir -p tap/Formula && cp bel.rb tap/Formula/bel.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/bel.rb
+          git diff --cached --quiet && { echo "formula unchanged"; exit 0; }
+          git commit -m "bel $VER"
+          git push
