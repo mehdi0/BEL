@@ -26,7 +26,7 @@ def text_report(R, show_all=False) -> str:
     out = []
     cov = R.coverage()
     v = R.verdict()
-    col = RED if v.startswith(("VULN", "NOTHING")) else (GREEN if v.startswith("SAFE") else YEL)
+    col = RED if v.startswith(("VULN", "NOTHING")) else (GREEN if v.startswith("NO EXPLOITABLE") else YEL)
     out.append(c("=" * 78, DIM))
     out.append(c(" BEL ", BOLD) + f" {cov['root']}")
     out.append(c("=" * 78, DIM))
@@ -61,7 +61,7 @@ def text_report(R, show_all=False) -> str:
             out.append(f"      {mark:>2} {rel(file)}:{line:<5} {note}")
             if kind in ("entry", "sink", "branch") and code:
                 out.append(c(f"           {code[:90]}", DIM))
-        out.append("    EXPLOITABILITY CONDITIONS (minimal):")
+        out.append("    EXPLOITABILITY CONDITIONS (reduced: no condition implied by the others):")
         labels = {"attacker": "attacker must", "auth": "access control", "state": "system state"}
         any_c = False
         for k in ("attacker", "auth", "state"):
@@ -84,11 +84,17 @@ def text_report(R, show_all=False) -> str:
                      f"use --show-all to see them)", DIM))
     safe = R.safe_sites()
     if safe:
-        out.append(c(f"SENSITIVE POINTS PROVEN SAFE ({len(safe)}):", GREEN))
+        out.append(c(f"SENSITIVE POINTS WITH NO EXPLOITABLE PATH ({len(safe)}): UNSAT for the modelled property, "
+                     f"under the assumptions listed", GREEN))
         for an, (rule, file, line), v in safe[:40]:
             cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
+            asm = sorted(v.get("assumptions", ()))
             out.append(f"   ok  {an.m.rel(file)}:{line:<5} {cls['id']:<10} "
                        f"{v['unsat']} paths, all UNSAT   {c(an.m.line_text(file, line)[:60], DIM)}")
+            for a in asm[:3]:
+                out.append(c(f"         assumes: {a}", DIM))
+            if len(asm) > 3:
+                out.append(c(f"         ... {len(asm) - 3} more assumptions (JSON report)", DIM))
         if len(safe) > 40:
             out.append(c(f"   ... {len(safe) - 40} more", DIM))
     und = R.undecided_sites()
@@ -120,14 +126,23 @@ def text_report(R, show_all=False) -> str:
             if len(items) > 25:
                 out.append(c(f"   ... {len(items) - 25} more", DIM))
     out.append("")
-    out.append(c("ASSUMPTIONS: attacker input = entry-point parameters, argv, input(), HTTP request data; "
-                 f"loops unrolled up to {R.opts['bound']} iterations; unsupported code modelled as opaque "
-                 "(unknown value); external functions without a model = unknown value.", DIM))
+    out.append(c("MODEL: what every proof above assumes", BOLD))
+    for n in R.model_notes():
+        out.append(c(f"   - {n}", DIM))
+    summ = R.assumption_summary()
+    if summ:
+        out.append(c(f"ASSUMPTIONS SOME PROOFS DEPEND ON ({len(summ)}):", BOLD))
+        for a, n in summ[:25]:
+            out.append(c(f"   {n:>3} pts  {a}", DIM))
+        if len(summ) > 25:
+            out.append(c(f"   ... {len(summ) - 25} more in the JSON report", DIM))
     return "\n".join(out)
 
 
 def json_report(R, show_all=False) -> str:
-    out = {"verdict": R.verdict(), "coverage": R.coverage(), "findings": [], "safe_sites": [], "undecided_sites": []}
+    out = {"verdict": R.verdict(), "coverage": R.coverage(), "model": R.model_notes(),
+           "assumptions": [{"assumption": a, "points": n} for a, n in R.assumption_summary()],
+           "findings": [], "safe_sites": [], "undecided_sites": []}
     for i, an, f in R.findings(show_all):
         rel = an.m.rel
         out["findings"].append({
@@ -146,6 +161,7 @@ def json_report(R, show_all=False) -> str:
         out["undecided_sites" if v["unknown"] else "safe_sites"].append({"site": si, "rule": rule, "file": an.m.rel(file), "line": line,
                                   "code": an.m.line_text(file, line), "paths_unsat": v["unsat"],
                                   "unknown": v["unknown"],
+                                  "assumptions": sorted(v.get("assumptions", ())),
                                   "classification": R.classifier.classify(v["features"], v.get("explicit_cwe"))})
     if getattr(R, "secrets", None) is not None:
         from .secrets_scan import public

@@ -45,7 +45,8 @@ class Results:
         return sum(1 for _, _, f in self.items if not f.attacker_controlled)
 
     def safe_sites(self):
-        """Proven safe: every path reaching the point is UNSAT."""
+        """No exploitable path: every path reaching the point is UNSAT, i.e. the modelled forbidden zone is
+        unreachable under the model and the assumptions recorded for the site (site["assumptions"])."""
         return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and v["unknown"] == 0]
 
     def undecided_sites(self):
@@ -66,10 +67,40 @@ class Results:
         if any(an.incomplete for _, an in self.analyzers) or self.undecided_sites():
             return "PARTIAL (time or path limits reached: incomplete analysis)"
         if any(an.bounded for _, an in self.analyzers):
-            return "SAFE up to the loop bound (bounded proof)"
+            return ("NO EXPLOITABLE PATH up to the loop bound (bounded proof of the modelled properties, "
+                    "under the stated assumptions)")
         if not self.site_list:
             return "NO SENSITIVE POINTS FOUND"
-        return "SAFE (proven: forbidden zones unreachable on every explored path)"
+        return ("NO EXPLOITABLE PATH FOUND (proven for the modelled properties, on every explored path, "
+                "under the stated assumptions)")
+
+    def assumption_summary(self):
+        """Every modelling assumption that some UNSAT answer depends on, with how many points depend on it."""
+        count = {}
+        for _, _, v in self.site_list:
+            if v["sat"]:
+                continue
+            for a in v.get("assumptions", ()):
+                count[a] = count.get(a, 0) + 1
+        return sorted(count.items(), key=lambda t: (-t[1], t[0]))
+
+    def model_notes(self):
+        """Assumptions that hold for the whole run (the model itself)."""
+        langs = sorted({an.lang for _, an in self.analyzers})
+        out = [f"strings range over every character (control characters and Unicode included), up to "
+               f"{self.spec.get('max_input_len', 4096)} characters",
+               f"loops: {self.opts.get('bound', 8)} iterations unrolled, then one generic iteration under inductive "
+               f"invariants (loops nested inside a generic iteration are not generalised)",
+               "attacker input = entry-point parameters, argv, input(), HTTP request data",
+               "forbidden zones are context-aware for SQL, HTML, shell and paths; other sinks use one marker "
+               "pattern (see the README, section 'What a proof covers')",
+               "sanitizers are trusted through their contract, only for the sink kinds they are listed for"]
+        if any(x in langs for x in ("c", "cpp")):
+            out.append("C / C++: signed overflow is a finding; unsigned wrap-around is not modelled")
+        if any(x in langs for x in ("java", "kotlin", "csharp", "go", "rust", "typescript", "php")):
+            out.append("integer arithmetic in Java, Kotlin, C#, Go, Rust, PHP and JavaScript is modelled with "
+                       "mathematical integers (no wrap-around)")
+        return out
 
     def coverage(self):
         s = self.proj.summary()

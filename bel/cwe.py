@@ -76,6 +76,7 @@ SEED = {
     284: ("Improper Access Control", "Pillar", None),
     285: ("Improper Authorization", "Class", 284),
     369: ("Divide By Zero", "Base", 682),
+    190: ("Integer Overflow or Wraparound", "Base", 682),
     502: ("Deserialization of Untrusted Data", "Base", 913),
     601: ("URL Redirection to Untrusted Site ('Open Redirect')", "Base", 610),
     610: ("Externally Controlled Reference to a Resource in Another Sphere", "Class", 664),

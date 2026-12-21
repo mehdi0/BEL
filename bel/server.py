@@ -59,7 +59,7 @@ def _context(an, relfile, line, around=3):
 
 def export_doc(app):
     """Everything needed to review a scan elsewhere: findings with full paths and code,
-    proven-safe and undecided points, coverage, options and a summary of the solver log."""
+    points with no exploitable path (with their assumptions) and undecided points, coverage, options and a summary of the solver log."""
     from . import __version__
     d = {k: v for k, v in app.data.items() if k not in ("graph",)}
     by = {}
@@ -70,6 +70,7 @@ def export_doc(app):
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "scanned_path": app.path, "options": app.progress.get("opts", {}),
         "verdict": d.get("verdict"), "coverage": d.get("coverage"),
+        "model": d.get("model", []), "assumptions": d.get("assumptions", []),
         "solver_queries": {"total": len(app.log), "by_result": by},
         "findings": d.get("findings", []), "undecided_sites": d.get("undecided_sites", []),
         "safe_sites": d.get("safe_sites", []), "parse_errors": d.get("errors", []),

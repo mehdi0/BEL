@@ -44,6 +44,14 @@
       "cwe": 369
     },
     {
+      "name": "integer overflow",
+      "when": {
+        "property": "arith",
+        "op": "overflow"
+      },
+      "cwe": 190
+    },
+    {
       "name": "arithmetic error (generic)",
       "when": {
         "property": "arith"

@@ -71,6 +71,8 @@ class State:
     abstract: int = 0                              # >0: inside an abstracted loop iteration (beyond the unrolling)
     effects: int = 0                               # calls with external effects executed
     ctype: str = ""                                # response Content-Type set by the handler (lower case)
+    notes: tuple = ()                              # modelling assumptions made on this path (assumption ledger)
+    in_generic: int = 0                            # >0: executing the body of a generic loop iteration
 
     def fork(self) -> "State":
         s = copy.copy(self)
@@ -81,6 +83,10 @@ class State:
         s.calls = list(self.calls)
         s.lookups = list(self.lookups)
         return s
+
+    def note(self, text: str):
+        if text not in self.notes:
+            self.notes = self.notes + (text,)
 
 
 @dataclass
@@ -152,6 +158,9 @@ class Analyzer:
         self._sens_verb_rx = [re.compile(x, re.I) for x in az.get("sensitive_verbs", [])]
         self._sens_sql = [s.upper() for s in az.get("sensitive_sql", [])]
         self._auth_vars = set()
+        # assumption ledger: modelling choices a proof depends on (shown next to every UNSAT)
+        self.var_notes: dict = {}          # symbolic variable name -> assumption that produced it
+        self.contracts: dict = {}          # sanitizer output variable -> [(sink_kind, contract, function, input)]
 
     # ------------------------------------------------------- spec helpers
     @staticmethod
@@ -217,6 +226,8 @@ class Analyzer:
             return z3.IntVal(0)
         if v.kind in ("list", "argv"):
             return v.length if not isinstance(v.length, int) else z3.IntVal(v.length)
+        if v.taint:
+            return self._new_var(f"opaque{next(self._fresh)}", "int", "attacker")
         return z3.Int(f"opaque{next(self._fresh)}")
 
     def as_str(self, v: V):
@@ -230,7 +241,7 @@ class Analyzer:
             return v.content.z
         if v.kind == "none":
             return z3.StringVal("None")
-        if v.kind == "list" and v.taint:
+        if v.kind in ("list", "buf", "argv", "unk", "fn") and v.taint:
             return self._new_var(f"seq{next(self._fresh)}", "str", "attacker")
         return z3.String(f"opaque{next(self._fresh)}")
 
@@ -280,12 +291,12 @@ class Analyzer:
         return out
 
     def _domain(self, exprs):
-        """Domain constraints: printable strings of at most max_len characters,
-        32-bit integers in C. They keep witnesses readable and realistic."""
+        """Domain of the PROOF: strings of any characters (control characters, new lines, Unicode) of at most
+        max_len characters; 32-bit integers in C. Readability of witnesses is handled separately, only when a
+        model already exists (_readable_model), so it never narrows what a proof covers."""
         dom = []
         for v in self._vars(exprs):
             if v.sort() == z3.StringSort():
-                dom.append(z3.InRe(v, PRINTABLE))
                 dom.append(z3.Length(v) <= self.max_len)
             elif v.sort() == z3.IntSort() and self.lang in ("c", "cpp"):
                 dom.append(z3.And(v >= INT32_MIN, v <= INT32_MAX))
@@ -307,14 +318,33 @@ class Analyzer:
     # ------------------------------------------------------- the central check
     def check(self, st: State, rule: str, features: dict, violation, line: int,
               power_expr=None, power_label="", guard="", extra_power="", explicit_cwe=None,
-              confidence="high", evidence="", signature=None):
-        """Ask Z3: is PC AND forbidden_zone reachable?"""
+              confidence="high", evidence="", signature=None, subject=None):
+        """Ask Z3: is PC AND forbidden_zone reachable?  `subject`: the value(s) that reach the sink, used to
+        collect the modelling assumptions (assumption ledger) an UNSAT answer depends on."""
         self._tick()
         if self._dry:
             return z3.unknown          # invariant inference: no reports while exploring a generic iteration
         exprs = list(st.pc) + [violation]
         s = self._solver(exprs)
         r = s.check()
+        split_proofs = None
+        if r == z3.unknown:
+            # the string theory is incomplete on disjunctions: decide the forbidden zone case by case.
+            # SAT if one case is SAT; UNSAT (with one proof per case) only if every case is UNSAT.
+            cases = self._disjuncts(violation)
+            if len(cases) > 1:
+                split_proofs, r2 = [], z3.unsat
+                for c in cases:
+                    sc = self._solver(list(st.pc) + [c])
+                    rc = sc.check()
+                    if rc == z3.sat:
+                        s, exprs, r2 = sc, list(st.pc) + [c], z3.sat
+                        break
+                    if rc == z3.unknown:
+                        r2 = z3.unknown
+                    else:
+                        split_proofs.append(sc.to_smt2())
+                r = r2
         key = (rule, st.file, line)
         site = self.sites.setdefault(key, {"sat": 0, "unsat": 0, "unknown": 0,
                                            "features": features, "func": st.func,
@@ -330,9 +360,16 @@ class Analyzer:
                               violation)
             except Exception:
                 pass
+        if r != z3.sat:
+            site.setdefault("assumptions", set()).update(self._assumptions_for(st, exprs, subject))
         if r == z3.unsat:
             site["unsat"] += 1
-            self.proofs.append((f"{rule}_{self.m.rel(st.file)}_L{line}_{site['unsat']}", s.to_smt2()))
+            name = f"{rule}_{self.m.rel(st.file)}_L{line}_{site['unsat']}"
+            if split_proofs:
+                for i, smt in enumerate(split_proofs, 1):
+                    self.proofs.append((f"{name}_case{i}", smt))
+            else:
+                self.proofs.append((name, s.to_smt2()))
         elif r == z3.unknown:
             site["unknown"] += 1
         else:
@@ -350,6 +387,73 @@ class Analyzer:
             # a crash / undefined behaviour stops this path; injections and misuse do not
             st.pc.append(z3.Not(violation))
         return r
+
+    @staticmethod
+    def _disjuncts(e, limit=24):
+        if z3.is_and(e):
+            ch = list(e.children())
+            ors = [c for c in ch if z3.is_or(c)]
+            if len(ors) == 1:
+                rest = [c for c in ch if c is not ors[0]]
+                return [z3.And(d, *rest) for d in Analyzer._disjuncts(ors[0], limit)]
+        out, stack = [], [e]
+        while stack and len(out) < limit:
+            x = stack.pop(0)
+            if z3.is_or(x):
+                stack = list(x.children()) + stack
+            else:
+                out.append(x)
+        return out + stack
+
+    # ------------------------------------------------------- assumption ledger
+    def _note_var(self, var, text):
+        """Remember that symbolic variable `var` exists because of a modelling assumption."""
+        name = var.decl().name() if hasattr(var, "decl") else str(var)
+        self.var_notes.setdefault(name, text)
+
+    _FIXED_WIDTH = {
+        "java": "integer arithmetic is modelled with mathematical integers (Java int/long wrap around)",
+        "kotlin": "integer arithmetic is modelled with mathematical integers (Kotlin Int/Long wrap around)",
+        "csharp": "integer arithmetic is modelled with mathematical integers (C# wraps around in unchecked code)",
+        "go": "integer arithmetic is modelled with mathematical integers (Go integers wrap around)",
+        "rust": "integer arithmetic is modelled with mathematical integers (Rust panics in debug, wraps in release)",
+        "typescript": "numbers are modelled as mathematical integers (JavaScript numbers are 64-bit floats)",
+        "php": "integer arithmetic is modelled with mathematical integers (PHP turns overflowing ints into floats)",
+        "c": "C arithmetic: signed overflow is checked as a finding; unsigned wrap-around is not modelled",
+        "cpp": "C++ arithmetic: signed overflow is checked as a finding; unsigned wrap-around is not modelled",
+    }
+
+    def _assumptions_for(self, st, exprs, subject):
+        notes = set(st.notes)
+        zs = list(exprs)
+        for v in (subject if isinstance(subject, (list, tuple)) else [subject] if subject is not None else []):
+            if v is None:
+                continue
+            if isinstance(v, V):
+                if v.kind in ("str", "int", "bool") and v.z is not None:
+                    zs.append(v.z)
+                elif v.kind == "unk" and v.name:
+                    if v.name in self.var_notes:
+                        notes.add(self.var_notes[v.name])
+                    for z in (self.lazy.get(v.name) or {}).values():
+                        zs.append(z)
+                elif v.kind == "list" and v.elems:
+                    zs += [x.z for x in v.elems if x.z is not None and x.kind in ("str", "int", "bool")]
+            else:
+                zs.append(v)
+        if self.lang in self._FIXED_WIDTH and any(
+                z3.is_app(t) and t.decl().kind() in (z3.Z3_OP_ADD, z3.Z3_OP_SUB, z3.Z3_OP_MUL)
+                for t in self._subterms(zs)):
+            notes.add(self._FIXED_WIDTH[self.lang])
+        for var in self._vars(zs):
+            n = var.decl().name()
+            if n in self.var_notes:
+                notes.add(self.var_notes[n])
+            for kind, contract, fn, _ in self.contracts.get(n, []):
+                notes.add(f"trusted contract of {fn}(): {self._CONTRACT_TEXT.get(contract, contract)} ({kind} sinks)")
+                notes.add(f"{fn}() adds no character except its own escape sequences: any other character of its "
+                          f"output comes from its input")
+        return notes
 
     # ------------------------------------------------------- building a finding
     def _make_finding(self, st, rule, features, line, model, exprs, violation, power_expr,
@@ -435,15 +539,19 @@ class Analyzer:
         if not strs:
             return model
         alnum = [z3.Range("A", "Z"), z3.Range("a", "z"), z3.Range("0", "9")]
-        for maxlen in (12, None):
-            for extra in ("", ";'./-_ <{%"):
-                nice = z3.Star(z3.Union(*alnum, *[z3.Re(c) for c in extra]))
-                cons = [z3.InRe(v, nice) for v in strs]
-                if maxlen:
-                    cons += [z3.Length(v) <= maxlen for v in strs]
-                s = self._solver(list(exprs) + cons, 2500)
-                if s.check() == z3.sat:
-                    return s.model()
+        # a sanitizer leaves a harmless input unchanged: prefer witnesses where its output IS the input
+        links = [v == xs for v in strs for k, ct, fn, xs in self.contracts.get(v.decl().name(), [])[:1]
+                 if ct in ("escape", "digits", "filename", "normalize")]
+        for use_links in ((True, False) if links else (False,)):
+            for maxlen in (12, None):
+                for extra in ("", ";'./-_ <{%:$()|&=\""):
+                    nice = z3.Star(z3.Union(*alnum, *[z3.Re(c) for c in extra]))
+                    cons = [z3.InRe(v, nice) for v in strs] + (links if use_links else [])
+                    if maxlen:
+                        cons += [z3.Length(v) <= maxlen for v in strs]
+                    s = self._solver(list(exprs) + cons, 2500)
+                    if s.check() == z3.sat:
+                        return s.model()
         return model
 
     @staticmethod
@@ -516,7 +624,7 @@ class Analyzer:
             args.append(f"{p.name}={val if val is not None else '<any>'}")
         extra = []
         for nm, (cat, kind) in self.cats.items():
-            if cat == "attacker" and "." in nm and not nm.startswith(("input#", "seq")) and (
+            if cat == "attacker" and "." in nm and not nm.startswith(("input#", "seq")) and nm not in self.contracts and (
                     nm.split(".")[0] not in {p.name for p in self.entry_params if p.kind != "state"}) and (
                     nm in relevant or any(src == nm and iv in relevant for iv, src in self.derived.items())):
                 extra.append(f"{nm}={self._value_of(model, nm, relevant)}")
@@ -691,7 +799,11 @@ class Analyzer:
             return out
         if isinstance(e, ir.Call):
             return self._call(e, st)
-        return [(st, self._unk(f"opaque{next(self._fresh)}", "state"))]
+        r = self._unk(f"opaque{next(self._fresh)}", "state")
+        self.var_notes[r.name] = (f"an expression the engine does not model ({type(e).__name__}, "
+                                  f"{self.m.rel(st.file)}:{getattr(e, 'line', '?')}) is an unknown value with no "
+                                  f"attacker data")
+        return [(st, r)]
 
     def _source_name(self, name):
         return self._match(name, self._lang_list(self.spec.get("sources", {}).get("names")))
@@ -746,13 +858,27 @@ class Analyzer:
                            extra_power="division by zero can be forced (crash / DoS)",
                            explicit_cwe=chk.get("cwe"))
             return V("int", a / b if e.op == "/" else a % b, taint)
-        if e.op == "+":
-            return V("int", a + b, taint)
-        if e.op == "-":
-            return V("int", a - b, taint)
-        if e.op == "*":
-            return V("int", a * b, taint)
+        if e.op in ("+", "-", "*"):
+            res = a + b if e.op == "+" else a - b if e.op == "-" else a * b
+            self._overflow_check(st, e, res)
+            return V("int", res, taint)
         return V("int", a + b, taint)
+
+    def _overflow_check(self, st, e, res):
+        """C / C++: signed int arithmetic outside [INT32_MIN, INT32_MAX] is undefined behaviour (in practice a
+        wrap-around, e.g. a small allocation size). Checked when the operands depend on the attacker; the path
+        continues only without the overflow, like after a crash."""
+        if self.lang not in ("c", "cpp") or not self._checks("int_overflow") or z3.is_int_value(z3.simplify(res)):
+            return
+        if not any(self.cats.get(v.decl().name(), ("state",))[0] == "attacker" for v in self._vars([res])):
+            return
+        chk = self._checks("int_overflow")[0]
+        self.check(st, chk["id"], {"property": "arith", "op": "overflow", "lang": self.lang},
+                   z3.Or(res > INT32_MAX, res < INT32_MIN), e.line,
+                   power_expr=res, power_label=f"value of the expression at line {e.line}",
+                   guard=f"bound the operands before line {e.line} so the result fits the integer type "
+                         f"(or use checked arithmetic: __builtin_mul_overflow / __builtin_add_overflow)",
+                   extra_power="", explicit_cwe=chk.get("cwe"))
 
     def _compare(self, op, l, r, e):
         if op in ("in", "notin"):
@@ -886,6 +1012,44 @@ class Analyzer:
             out += self._call_with(e, e.func, args, s)
         return out
 
+    _MUTATORS = {"append", "extend", "push", "unshift", "insert", "add", "addAll", "put", "putAll", "update",
+                 "setdefault", "appendleft", "write", "writelines", "Add", "AddRange", "Append", "AppendLine",
+                 "Insert", "push_str", "push_back", "emplace_back", "concat!", "prepend", "store", "set"}
+
+    def _mutate(self, e, f, last, args, st):
+        """A method that stores its argument inside the receiver: the receiver now carries that data."""
+        if f.startswith("__method__."):
+            if not (e.args and isinstance(e.args[0], ir.Name)) or len(args) < 2:
+                return
+            name, vals = e.args[0].id, args[1:]
+        elif f.startswith("__"):
+            return
+        else:
+            name, vals = f.rsplit(".", 1)[0], args
+        if not any(v.taint for v in vals):
+            return
+        old = self._lookup(name, st)
+        if old is None or old.kind in ("fn", "bool", "int"):
+            return
+        if old.kind == "str" and last in ("append", "Append", "AppendLine", "push_str", "write", "concat!", "add"):
+            st.env[name] = V("str", z3.Concat(old.z, self.as_str(vals[-1])), True)
+        elif old.kind == "list":
+            new = copy.copy(old)
+            new.taint = True
+            if old.elems is not None and last in ("append", "push", "add", "Add", "push_back", "emplace_back"):
+                new.elems = list(old.elems) + [vals[-1]]
+                new.length = len(new.elems)
+            else:
+                new.elems = None
+                ln = self._new_var(f"len({name})#{next(self._fresh)}", "int", "state")
+                st.pc.append(ln >= 0)
+                new.length = ln
+            st.env[name] = new
+        elif old.kind == "buf":
+            return                      # C buffers are written by the library models (strcpy, memcpy...)
+        else:
+            st.env[name] = self._unk(f"{name}#with{next(self._fresh)}", "attacker", True)
+
     def _const_prefix(self, sz):
         """Constant prefix of a built string (to recognise SQL commands)."""
         e = z3.simplify(sz)
@@ -899,6 +1063,9 @@ class Analyzer:
         if "." not in f and f in st.env and st.env[f].kind == "fn" and st.env[f].name in self.m.functions:
             # calling a function received as a value: cb(x)
             return self._inline(self.m.functions[st.env[f].name], args, st, L)
+        # -------------------------------------------- container mutation: list.append(x), sb.append(x), map.put(k, x)
+        if last in self._MUTATORS and "." in f:
+            self._mutate(e, f, last, args, st)
         # -------------------------------------------- attacker sources (request.args.get, input...)
         if self._match(f, self._lang_list(self.spec.get("sources", {}).get("calls"))):
             key = args[0].z.as_string() if args and args[0].kind == "str" and z3.is_string_value(args[0].z) else ""
@@ -914,10 +1081,10 @@ class Analyzer:
             self._auth_vars.add(a.decl().name())
             st.auth.append(a)
             return [(st, V("bool", a))]
-        # -------------------------------------------- sanitizers
-        for chk in self._checks("taint"):
-            if self._match(f, self._lang_list(chk.get("sanitizers"))):
-                return [(st, V("str", self._new_var(f"sanitized{next(self._fresh)}", "str", "state"), False))]
+        # -------------------------------------------- sanitizers: a CONTRACT on the output, not a taint eraser
+        san = [chk for chk in self._checks("taint") if self._match(f, self._lang_list(chk.get("sanitizers")))]
+        if san:
+            return [(st, self._sanitize(f, san, args))]
         # -------------------------------------------- sensitive operations (authorization)
         sens = self._authz_detect(e, f, last, args, st)
         # -------------------------------------------- data-flow sinks (injections)
@@ -947,6 +1114,9 @@ class Analyzer:
             r = self._regex_test(args[0], args[1])
             if r is not None:
                 return [(st, r)]
+        r = self._regex_call(f, last, args, st)
+        if r is not None:
+            return [(st, r)]
         st.effects += 1
         if "." in f:
             recv, meth = f.rsplit(".", 1)
@@ -974,10 +1144,13 @@ class Analyzer:
                 any(self._OWN_RX.search(k) for k in e.kwargs)
             if not owned:
                 st.lookups.append((st.file, e.line, f))
-            return [(st, V("unk", name=f"{f}()#{next(self._fresh)}", cat="state", taint=False, src="stored"))]
+            r = V("unk", name=f"{f}()#{next(self._fresh)}", cat="state", taint=False, src="stored")
+            self.var_notes.setdefault(r.name, f"the record returned by {f}() is stored data, not the attacker's input "
+                                              f"(second-order flows are checked separately)")
+            return [(st, r)]
         if f.startswith(("__method__.", "__attr__.")) and args:
             taint = taint or args[0].taint
-        elif self.lang in ("java", "csharp", "php", "go", "kotlin", "rust", "ruby") and "." in f and not taint:
+        elif "." in f and not taint:
             # obj.method(): the result carries the receiver's taint (name.trim(), request.getHeader("x").split(...))
             recv = f.rsplit(".", 1)[0]
             if recv in st.env or recv.split(".")[0] in st.env:
@@ -989,9 +1162,19 @@ class Analyzer:
             key = args[-1].z.as_string()
             return [(st, self._unk(f"{f.rsplit('.', 1)[0]}.{key}#{next(self._fresh)}",
                                    "attacker" if taint else "state", taint))]
+        note = None
         if taint and self._result_is_server_data(f):
             taint = False        # file / database / command output: the server's data, not content chosen by the attacker
-        return [(st, self._unk(f"{f}()#{next(self._fresh)}", "attacker" if taint else "state", taint))]
+            note = f"the result of {f}() is treated as the server's data, not content chosen by the attacker"
+        elif f == "__opaque__":
+            note = (f"an unsupported construct ({self.m.rel(st.file)}:{L}) is modelled as an unknown value"
+                    + (" carrying its operands' taint" if taint else " that carries no attacker data"))
+        elif not taint:
+            note = f"unmodelled call {f}() returns a value that carries no attacker data (none of its inputs did)"
+        r = self._unk(f"{f}()#{next(self._fresh)}", "attacker" if taint else "state", taint)
+        if note:
+            self.var_notes.setdefault(r.name, note)
+        return [(st, r)]
 
     _SERVER_DATA_KINDS = ("path", "sql", "shell", "include")
 
@@ -1435,6 +1618,224 @@ class Analyzer:
             return None
         return None
 
+    # ------------------------------------------------------- sanitizer contracts and context-aware forbidden zones
+    _SAFE_TOKEN = z3.Star(z3.Union(z3.Range("a", "z"), z3.Range("A", "Z"), z3.Range("0", "9"), z3.Re("_")))
+    _SQL_BARE = z3.Star(z3.Union(z3.Range("a", "z"), z3.Range("A", "Z"), z3.Range("0", "9"), z3.Re("_"), z3.Re(".")))
+    _DIGITS = z3.Star(z3.Range("0", "9"))
+    # characters an "escape" sanitizer neutralises, by sink kind
+    _ESCAPED = {
+        "sql": ["'", '"', "\\"],
+        "html": ["<", ">", '"', "'", "&", "`"],
+        "shell": [";", "|", "&", "$", "`", "\n", "\r", "(", ")", "<", ">", "'", '"', "\\"],
+        "regex": ["(", ")", "[", "]", "{", "}", "*", "+", "?", ".", "^", "$", "|", "\\"],
+    }
+    _DEFAULT_CONTRACT = {"sql": "escape", "html": "escape", "shell": "literal", "path": "filename",
+                         "include": "filename", "regex": "literal", "xml": "literal"}
+    _CONTRACT_TEXT = {
+        "escape": "its output contains no character that is special for this sink (quotes, brackets, metacharacters)",
+        "literal": "its output is a complete quoted or encoded token, harmless in any position",
+        "digits": "its output contains only digits",
+        "filename": "its output is a single path component (no '/' or '\\', not '..')",
+        "normalize": "its output has no '..' segments (the code is assumed to check it against the base directory)",
+    }
+    _CONTEXT_KINDS = ("sql", "html", "shell", "path", "include")
+    # characters a sanitizer of each kind can ADD to its output (escape sequences, quotes, entities, %XX)
+    _ALNUM = [chr(c) for c in range(48, 58)] + [chr(c) for c in range(65, 91)] + [chr(c) for c in range(97, 123)]
+    _ADDS = {("escape", "html"): set("&#;") | set(_ALNUM), ("escape", "sql"): {"\\", "'"},
+             ("escape", "shell"): {"\\"}, ("escape", "regex"): {"\\"},
+             ("literal", None): {"'", '"', "\\", "%", "&", "#", ";"} | set(_ALNUM),
+             ("filename", None): set(), ("normalize", None): set()}
+    # characters that matter at a sink kind, for the character-preservation property
+    _DANGER = {"sql": ["'", '"', "\\", ";", "-", "#", "/", "*", " ", "(", ")", "="],
+               "html": ["<", ">", '"', "'", "`", "=", " ", "\t", "\n", "&", ":"],
+               "shell": [";", "|", "&", "$", "`", "\n", "\r", "(", ")", "<", ">", "'", '"', "\\"],
+               "path": ["/", "\\", "."], "include": ["/", "\\", "."]}
+    _SHELL_BARE = [";", "|", "&", "$", "`", "\n", "\r", "(", ")", "<", ">"]
+    _URL_ATTR_RX = re.compile(r"(?:href|src|action|formaction|xlink:href|data|poster)\s*=\s*[\"']?$", re.I)
+
+    def _contract_for(self, chk, f):
+        for pat, kind in (chk.get("sanitizer_contracts") or {}).items():
+            if fnmatch.fnmatchcase(f, pat):
+                return kind
+        return chk.get("sanitizer_contract") or self._DEFAULT_CONTRACT.get(chk.get("sink_kind"), "escape")
+
+    def _contract(self, sink_kind, contract, y, payload=""):
+        if contract == "literal":
+            return z3.InRe(y, self._SAFE_TOKEN)
+        if contract == "digits":
+            return z3.InRe(y, self._DIGITS)
+        if contract == "filename":
+            return z3.And(z3.Not(z3.Contains(y, z3.StringVal("/"))), z3.Not(z3.Contains(y, z3.StringVal("\\"))),
+                          y != z3.StringVal(".."), y != z3.StringVal("."))
+        if contract == "normalize":
+            return z3.And(z3.Not(z3.Contains(y, z3.StringVal("../"))), z3.Not(z3.Contains(y, z3.StringVal("..\\"))),
+                          y != z3.StringVal(".."), z3.Not(z3.SuffixOf(z3.StringVal("/.."), y)))
+        chars = self._ESCAPED.get(sink_kind) or ([payload] if payload else [])
+        return z3.And(*[z3.Not(z3.Contains(y, z3.StringVal(c))) for c in chars]) if chars else z3.BoolVal(True)
+
+    def _sanitize(self, f, checks, args):
+        """y = sanitizer(x). The output stays attacker-influenced; what the sanitizer guarantees is a CONTRACT
+        on y for the sink kinds it is listed for, conjoined to the query at those sinks (and identity on inputs
+        that already satisfy it). At sinks of another kind y is an unconstrained attacker string."""
+        x = next((a for a in args if a.taint), None)
+        n = next(self._fresh)
+        if x is None:
+            return V("str", self._new_var(f"sanitized{n}", "str", "state"), False)
+        y = self._new_var(f"{f}()#san{n}", "str", "attacker")
+        xs = self.as_str(x)
+        self.contracts[y.decl().name()] = [(chk.get("sink_kind"), self._contract_for(chk, f), f, xs) for chk in checks]
+        return V("str", y, True)
+
+    def _contract_constraints(self, sink_kind, sz, payload="", pc=()):
+        """Contracts of the sanitizer outputs inside sz that apply to this sink kind.
+        Returns (constraints, [(function, kinds)] of outputs whose sanitizer is for OTHER sink kinds)."""
+        cons, other = [], []
+        direct = {v.decl().name() for v in self._vars([sz])}
+        work, seen = list(self._vars([sz] + list(pc))), set()   # also outputs reaching the sink through the path
+        while work:                                               # condition or through another sanitizer's input
+            v = work.pop(0)
+            if v.decl().name() in seen:
+                continue
+            seen.add(v.decl().name())
+            c = self.contracts.get(v.decl().name())
+            if not c:
+                continue
+            work += [x for _, _, _, xs in c for x in self._vars([xs])]
+            mine = [(k, ct, fn, xs) for k, ct, fn, xs in c if k == sink_kind or
+                    (sink_kind == "include" and k == "path")]
+            if not mine:
+                if v.decl().name() in direct:
+                    other.append((c[0][2], sorted({k for k, *_ in c})))
+                # sanitizer of another kind: its output still comes from its input. A character that matters
+                # here and that the sanitizer never adds can be in the output only if it was in the input.
+                for k, ct, fn, xs in c[:1]:
+                    if ct == "digits":
+                        cons.append(z3.InRe(v, self._DIGITS))
+                        continue
+                    adds = self._ADDS.get((ct, k), self._ADDS.get((ct, None), None))
+                    if adds is None:
+                        continue
+                    for ch in self._DANGER.get(sink_kind, [payload] if payload else []):
+                        if ch not in adds:
+                            cons.append(z3.Implies(z3.Contains(v, z3.StringVal(ch)), z3.Contains(xs, z3.StringVal(ch))))
+                continue
+            for k, ct, fn, xs in mine:
+                cons.append(self._contract(sink_kind, ct, v, payload))
+                if ct in ("escape", "digits", "filename", "normalize"):
+                    # an escaping function leaves an already harmless string unchanged
+                    cons.append(z3.Implies(self._contract(sink_kind, ct, xs, payload), v == xs))
+        return cons, other
+
+    @staticmethod
+    def _concat_parts(sz):
+        e = z3.simplify(sz)
+        out = []
+
+        def walk(x):
+            if z3.is_app(x) and x.decl().kind() == z3.Z3_OP_SEQ_CONCAT:
+                for ch in x.children():
+                    walk(ch)
+            else:
+                out.append(x)
+        walk(e)
+        return out
+
+    @staticmethod
+    def _quote_state(text, quotes):
+        q = None
+        for ch in text:
+            if q is None and ch in quotes:
+                q = ch
+            elif q is not None and ch == q:
+                q = None
+        return q
+
+    def _any_contains(self, p, chars):
+        return z3.Or(*[z3.Contains(p, z3.StringVal(c)) for c in chars])
+
+    def _ctx_forbidden(self, kind, prefix, p, first, pc):
+        """Forbidden zone for the piece p of the sink string, given the constant text before it.
+        Returns (formula, context description)."""
+        if kind == "sql":
+            q = self._quote_state(prefix, "'\"`")
+            if q:
+                return z3.Or(z3.Contains(p, z3.StringVal(q)), z3.Contains(p, z3.StringVal("\\"))), \
+                    f"inside a {q}-quoted SQL literal: the input must not contain {q} or \\"
+            return z3.Not(z3.InRe(p, self._SQL_BARE)), \
+                "outside quotes (number or identifier position): any character beyond letters, digits, '_' and '.' changes the query"
+        if kind == "shell":
+            q = self._quote_state(prefix, "'\"")
+            if q == "'":
+                return z3.Contains(p, z3.StringVal("'")), "inside single quotes in a shell command"
+            if q == '"':
+                return self._any_contains(p, ['"', "$", "`", "\\"]), "inside double quotes in a shell command"
+            return self._any_contains(p, self._SHELL_BARE), \
+                "unquoted in a shell command: ; | & $ ` ( ) < > and new lines start another command"
+        if kind == "html":
+            low = prefix.lower()
+            lt, gt = low.rfind("<"), low.rfind(">")
+            if lt > gt:
+                seg = prefix[lt:]
+                url = self._URL_ATTR_RX.search(seg)
+                js = z3.Or(z3.PrefixOf(z3.StringVal("javascript:"), p), z3.PrefixOf(z3.StringVal("data:"), p)) \
+                    if url else z3.BoolVal(False)
+                q = self._quote_state(seg, "'\"")
+                if q:
+                    return z3.Or(z3.Contains(p, z3.StringVal(q)), js), \
+                        f"inside a {q}-quoted HTML attribute" + (" holding a URL" if url else "")
+                return z3.Or(self._any_contains(p, [" ", "\t", "\n", "\r", "\f", ">", '"', "'", "`", "<", "="]), js), \
+                    "inside an unquoted HTML attribute or tag: a space or > is enough"
+            if low.rfind("<script") > low.rfind("</script"):
+                seg = prefix[low.rfind("<script"):]
+                seg = seg[seg.find(">") + 1:] if ">" in seg else ""
+                q = self._quote_state(seg, "'\"`")
+                if q:
+                    return self._any_contains(p, [q, "\\", "</", "\n"]), f"inside a {q}-quoted JavaScript string"
+                return z3.Not(z3.InRe(p, self._SAFE_TOKEN)), "inside a <script> block"
+            return z3.Contains(p, z3.StringVal("<")), "in HTML text"
+        # path / include
+        trav = z3.Or(z3.Contains(p, z3.StringVal("../")), z3.Contains(p, z3.StringVal("..\\")),
+                     p == z3.StringVal(".."), z3.SuffixOf(z3.StringVal("/.."), p), z3.SuffixOf(z3.StringVal("\\.."), p))
+        if first and not any(self.contracts.get(v.decl().name()) for v in self._vars([p])) \
+                and not self._prefix_checked(p, pc):
+            absolute = z3.Or(z3.PrefixOf(z3.StringVal("/"), p), z3.PrefixOf(z3.StringVal("\\"), p))
+            return z3.Or(trav, absolute), "the input is the whole path or its start: '..' or an absolute path"
+        return trav, "inside a path: '..' segments leave the intended directory"
+
+    def _prefix_checked(self, p, pc):
+        """True when the path condition restricts p with startsWith(<constant>) (an allowlisted base)."""
+        names = {v.decl().name() for v in self._vars([p])}
+        for t in self._subterms(pc):
+            if z3.is_app(t) and t.decl().kind() == z3.Z3_OP_SEQ_PREFIX:
+                a, b = t.children()
+                if z3.is_string_value(z3.simplify(a)) and names & {v.decl().name() for v in self._vars([b])}:
+                    return True
+        return False
+
+    def _context_violation(self, chk, sz, st):
+        """Context-aware forbidden zone: for each piece of the sink string that carries attacker data, the
+        context it lands in (decided by the constant text before it) defines what breaks out of it."""
+        kind = chk.get("sink_kind")
+        kind = "path" if kind == "include" else kind
+        parts = self._concat_parts(sz)
+        prefix, ors, ctxs = "", [], []
+        for i, p in enumerate(parts):
+            if z3.is_string_value(p):
+                prefix += p.as_string()
+                continue
+            hot = [v for v in self._vars([p]) if self.cats.get(v.decl().name(), ("state",))[0] == "attacker"
+                   or v.decl().name() in self.contracts]
+            if not hot:
+                continue
+            if p.sort() != z3.StringSort():
+                continue
+            f, ctx = self._ctx_forbidden(kind, prefix, p, i == 0, st.pc)
+            ors.append(f)
+            ctxs.append(ctx)
+        if not ors:
+            return z3.BoolVal(False), ""
+        return z3.Or(*ors), "; ".join(dict.fromkeys(ctxs))
+
     def _taint_checks(self, e, f, args, st):
         browser = self._is_browser_file(st.file)
         self._note_content_type(f, args, st)
@@ -1460,11 +1861,11 @@ class Analyzer:
             if chk.get("sink_kind") == "shell" and self.lang in ("java", "csharp", "go", "kotlin", "rust"):
                 a = self._managed_shell_script(f, args, off, a)
                 if a is None:            # no shell in between: at most argument injection, not command injection
-                    self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"))
+                    self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"), subject=a)
                     continue
             if a.kind == "list" and chk.get("sink_kind") not in ("shell", "deserialization", "nosql"):
                 # a list / slice is not a query, path or URL string (gorm db.Where([]uint{id}), ORM conditions)
-                self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"))
+                self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"), subject=a)
                 continue
             if a.kind == "list" and chk.get("sink_kind") == "shell":
                 if self.lang in ("python", "typescript", "ruby") and a.elems and len(a.elems) >= 3 \
@@ -1473,7 +1874,7 @@ class Analyzer:
                         and (self._const_str(a.elems[1]) or "") in ("-c", "/c", "-Command"):
                     a = a.elems[2]       # ["sh", "-c", script]: the script goes to a shell
                 else:
-                    self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"))
+                    self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"), subject=a)
                     continue
             if chk.get("sink_kind") == "url" and not a.taint and a.kind in ("unk", "str"):
                 head = z3.simplify(self.as_str(a))
@@ -1493,9 +1894,10 @@ class Analyzer:
                     continue
             if not a.taint or (a.kind == "unk" and a.name.startswith(("__obj__", "__fn__"))):
                 # untainted, or an object literal (JSON body / query builder options): no injection
-                self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"))
+                self.check(st, chk["id"], feats, z3.BoolVal(False), e.line, explicit_cwe=chk.get("cwe"), subject=a)
                 continue
             payload = chk.get("payload_contains", "")
+            ctx = ""
             sz = self.as_str(a)
             avars = [v for v in self._vars([sz]) if v.sort() == z3.StringSort()
                      and self.cats.get(v.decl().name(), ("state",))[0] == "attacker"]
@@ -1519,6 +1921,8 @@ class Analyzer:
                                confidence="medium",
                                evidence="the URL is not from this request but from a database record: check who can create "
                                         "or edit it and whether internal addresses are blocked")
+            elif chk.get("sink_kind") in self._CONTEXT_KINDS and avars:
+                viol, ctx = self._context_violation(chk, sz, st)
             elif not payload:
                 viol = z3.BoolVal(bool(avars)) if avars else z3.BoolVal(a.taint)
             elif avars:
@@ -1526,11 +1930,20 @@ class Analyzer:
                 viol = z3.And(z3.Contains(sz, pv), z3.Or(*[z3.Contains(v, pv) for v in avars]))
             else:
                 viol = z3.BoolVal(False)
+            conf, evid = "high", ""
+            cons, other = self._contract_constraints(chk.get("sink_kind"), sz, payload, st.pc)
+            if cons:
+                viol = z3.And(viol, *cons)
+            raw = [v for v in avars if v.decl().name() not in self.contracts]
+            if other and not raw:
+                conf = "medium"
+                evid = "; ".join(f"the data passes through {fn}(), which neutralises {'/'.join(ks)} contexts, "
+                                 f"not {chk.get('sink_kind')}" for fn, ks in other[:2])
             self.check(st, chk["id"], feats, viol, e.line,
                        guard=chk.get("guard", "sanitize or validate the input before the sink"),
                        extra_power=f"attacker-controlled string reaches {f}()"
-                                   + (f", may contain {payload!r}" if payload else ""),
-                       explicit_cwe=chk.get("cwe"))
+                                   + (f" ({ctx})" if ctx else f", may contain {payload!r}" if payload else ""),
+                       explicit_cwe=chk.get("cwe"), subject=a, confidence=conf, evidence=evid)
 
     # ------------------------------------------------------- program functions
     def _resolve_user_fn(self, f, st):
@@ -1696,8 +2109,16 @@ class Analyzer:
                 pass
 
     # ------------------------------------------------------- library models
+    # wrappers that mark a string as trusted markup and return the SAME characters: the value flows through
+    # unchanged (with its sanitizer contracts), after the sink check on the wrapper itself
+    _IDENTITY_MARKERS = {"Markup", "markupsafe.Markup", "html_safe", "raw", "Html.Raw", "HtmlString", "MarkupString",
+                         "template.HTML", "RawHtml", "Html", "mark_safe", "SafeString", "sqlalchemy.text", "text"}
+
     def _library(self, e, f, args, st):
         A = args
+        if (f in self._IDENTITY_MARKERS or f.split("::")[-1] in self._IDENTITY_MARKERS) and len(A) == 1 \
+                and A[0].kind in ("str", "unk"):
+            return [(st, A[0])]
         if f in ("__new_array__", "__new__"):
             return [(st, self._unk(f"heap#{next(self._fresh)}", "state"))]
         if f == "__out__":
@@ -1919,18 +2340,41 @@ class Analyzer:
         z = z3.Concat(*parts) if len(parts) > 1 else (parts[0] if parts else z3.StringVal(""))
         return V("str", z, taint)
 
+    _ANY_RE = z3.Full(z3.ReSort(z3.StringSort()))
+
     def _regex_test(self, rx_v, subj):
-        """/^...$/.test(x): translate simple anchored regexes (character classes, literals,
-        quantifiers + * ? {n,m}) into a Z3 regular expression; otherwise unknown."""
+        """/^...$/.test(x) in JavaScript."""
         if rx_v.kind != "str" or not z3.is_string_value(rx_v.z):
             return None
         src = rx_v.z.as_string()
         if not src.startswith("/"):
             return None
         body, _, flags = src[1:].rpartition("/")
+        return self._regex_bool(body, flags, subj, "js")
+
+    def _regex_bool(self, body, flags, subj, flavor, mode="search"):
+        """Translate a simple regular expression (character classes, literals, quantifiers + * ? {n,m}) into
+        a Z3 regular-expression membership, with the anchor semantics of each language:
+        JavaScript ^ $ (whole string unless the m flag), Ruby \\A \\z \\Z and ^ $ (LINE anchors: a new line in the
+        input bypasses them), Python fullmatch / match / search with $ also matching before a final new line.
+        Returns None when the expression uses a construct that is not modelled."""
         icase = "i" in flags
-        anchored_start, anchored_end = body.startswith("^"), body.endswith("$") and not body.endswith("\\$")
-        body = body[1 if anchored_start else 0: len(body) - (1 if anchored_end else 0)]
+        line_mode = flavor == "ruby" or "m" in flags
+        sa = ea = None
+        if body.startswith("\\A"):
+            sa, body = "abs", body[2:]
+        elif body.startswith("^"):
+            sa, body = ("line" if line_mode else "abs"), body[1:]
+        if body.endswith("\\z") and not body.endswith("\\\\z"):
+            ea, body = "abs", body[:-2]
+        elif body.endswith("\\Z") and not body.endswith("\\\\Z"):
+            ea, body = ("absnl" if flavor == "ruby" else "abs"), body[:-2]
+        elif body.endswith("$") and not body.endswith("\\$"):
+            ea, body = ("line" if line_mode else "absnl" if flavor == "python" else "abs"), body[:-1]
+        if mode == "fullmatch":
+            sa, ea = "abs", "abs"
+        elif mode == "match":
+            sa = "abs"
         CLS = {"d": [("0", "9")], "w": [("a", "z"), ("A", "Z"), ("0", "9"), ("_", "_")]}
 
         def ranges_re(rs):
@@ -1996,12 +2440,44 @@ class Analyzer:
         if not items:
             return None
         rx = items[0] if len(items) == 1 else z3.Concat(*items)
-        anyre = z3.Star(z3.Range(chr(0), chr(127)))
-        if not anchored_start:
-            rx = z3.Concat(anyre, rx)
-        if not anchored_end:
-            rx = z3.Concat(rx, anyre)
+        anyre = z3.Star(self._ANY_RE)
+        pre = {None: anyre, "abs": None, "line": z3.Option(z3.Concat(anyre, z3.Re("\n")))}[sa]
+        post = {None: anyre, "abs": None, "absnl": z3.Option(z3.Re("\n")),
+                "line": z3.Option(z3.Concat(z3.Re("\n"), anyre))}[ea]
+        if pre is not None:
+            rx = z3.Concat(pre, rx)
+        if post is not None:
+            rx = z3.Concat(rx, post)
         return V("bool", z3.InRe(self.as_str(subj), rx))
+
+    def _regex_call(self, f, last, args, st):
+        """Boolean regex matches used as guards: Python re.fullmatch / re.match / re.search, Ruby match? / =~."""
+        if self.lang == "python" and f in ("re.fullmatch", "re.match", "re.search") and len(args) >= 2:
+            pat = self._const_str(args[0])
+            if pat is None:
+                return None
+            flags = "i" if any(self._const_str(a) in ("re.I", "re.IGNORECASE") for a in args[2:]) else ""
+            return self._regex_bool(pat, flags, args[1], "python", f.split(".")[1])
+        if self.lang == "ruby" and (last in ("match?", "match") or f in ("__op__=~", "__op__!~")) and args:
+            if f.startswith("__op__"):
+                if len(args) < 2:
+                    return None
+                rx, subj = (args[0], args[1]) if (self._const_str(args[0]) or "").startswith("/") else (args[1], args[0])
+            elif f.startswith("__method__."):
+                if len(args) < 2:
+                    return None
+                subj, rx = args[0], args[1]
+            else:
+                subj, rx = self._lookup(f.rsplit(".", 1)[0], st), args[0]
+            src = self._const_str(rx) or ""
+            if not src.startswith("/"):
+                return None
+            body, _, flags = src[1:].rpartition("/")
+            r = self._regex_bool(body, flags, subj, "ruby")
+            if r is not None and f == "__op__!~":
+                r = V("bool", z3.Not(r.z))
+            return r
+        return None
 
     _JS_METHODS = {"toLowerCase": "lower", "toUpperCase": "upper", "trim": "strip", "trimStart": "lstrip",
                    "trimEnd": "rstrip", "toLocaleLowerCase": "lower", "toLocaleUpperCase": "upper",
@@ -2197,9 +2673,17 @@ class Analyzer:
                     c = self.as_bool(cv)
                     if self.feasible(s1.pc, c):
                         before = self.loops_bounded
-                        self._havoc_iteration(s, s1)
+                        g = self._havoc_iteration(s, s1)
                         if self.loops_bounded > before:
                             self.bounded = True
+                        if g is not None:
+                            # leaving the loop after ANY number of iterations: the generic state, cond false
+                            for g1, gv in self.ev(s.cond, g):
+                                g1.pc.append(z3.Not(self.as_bool(gv)))
+                                if self.feasible(g1.pc):
+                                    g1.trace.append((g1.file, s.line, f"loop left after any number of iterations "
+                                                                      f"(> {self.bound})", "branch", g1.func))
+                                    done.append(g1)
                     s1.pc.append(z3.Not(c))
                     if self.feasible(s1.pc):
                         done.append(s1)
@@ -2208,22 +2692,50 @@ class Analyzer:
 
     @staticmethod
     def _assigned_names(stmts, acc):
+        def calls(ex):
+            if isinstance(ex, ir.Call):
+                last = ex.func.split(".")[-1]
+                if last in Analyzer._MUTATORS and "." in ex.func:
+                    if ex.func.startswith("__method__.") and ex.args and isinstance(ex.args[0], ir.Name):
+                        acc.add(ex.args[0].id)
+                    elif not ex.func.startswith("__"):
+                        acc.add(ex.func.rsplit(".", 1)[0])
+                for a in list(ex.args) + list(ex.kwargs.values()):
+                    calls(a)
+            elif isinstance(ex, (ir.BinOp, ir.Compare)):
+                calls(ex.left)
+                calls(ex.right)
         for x in stmts:
             if isinstance(x, ir.Assign) and isinstance(x.target, ir.Name):
                 acc.add(x.target.id)
+            if isinstance(x, ir.Assign) and isinstance(x.target, ir.Index) and isinstance(x.target.base, ir.Name):
+                acc.add(x.target.base.id)
+            for sub in ("expr", "value"):
+                if isinstance(getattr(x, sub, None), ir.Expr):
+                    calls(getattr(x, sub))
             for sub in ("then", "orelse", "body"):
                 if hasattr(x, sub):
                     Analyzer._assigned_names(getattr(x, sub), acc)
         return acc
 
-    def _fresh_like(self, name, old, line):
+    def _fresh_like(self, name, old, line, taint=None):
         nm = f"{name}@loop{line}#{next(self._fresh)}"
+        t = bool(old is not None and old.taint) if taint is None else (taint or bool(old is not None and old.taint))
+        cat = "attacker" if t else "state"
         if old is not None and old.kind == "int":
-            return V("int", self._new_var(nm, "int", "attacker" if old.taint else "state"), old.taint)
+            return V("int", self._new_var(nm, "int", cat), t)
         if old is not None and old.kind == "str":
-            return V("str", self._new_var(nm, "str", "attacker" if old.taint else "state"), old.taint)
-        return self._unk(nm, "attacker" if (old is not None and old.taint) else "state",
-                         bool(old is not None and old.taint))
+            return V("str", self._new_var(nm, "str", cat), t)
+        if old is not None and old.kind == "list":
+            ln = self._new_var(f"len({nm})", "int", "state")
+            return V("list", length=ln, taint=t, name=nm)
+        if old is not None and old.kind == "buf":
+            new = copy.copy(old)
+            if old.bufkind == "charbuf" and old.content is not None:
+                new.content = V("str", self._new_var(nm, "str", cat), t)
+            new.taint = t
+            return new
+        return self._unk(nm, cat, t)
 
     def _infer_invariants(self, loop, entry, names):
         """Houdini: start from candidate facts about the loop variables (bounds taken from their
@@ -2284,28 +2796,82 @@ class Analyzer:
 
     def _havoc_iteration(self, loop, st):
         """Loop generalisation: after the unrolled iterations, run the body once more from a
-        GENERIC iteration: every variable the loop modifies is a fresh value constrained only by
-        the loop condition and by the inductive invariants found with Houdini. A check that is
-        UNSAT here holds for ANY number of iterations; SAT results are reported with medium
-        confidence (invariants may be weaker than the real reachable states)."""
-        if st.abstract or st.depth > 3 or self._dry:
+        GENERIC iteration: every variable the loop modifies (lists and buffers included) is a fresh value
+        constrained only by the loop condition and by the inductive invariants found with Houdini. Which of
+        them carry attacker data is found by a fixpoint over the generic iteration. A check that is UNSAT here
+        holds for ANY number of iterations; SAT results are reported with medium confidence (invariants may be
+        weaker than the real reachable states). Returns the generic state (for the exit of the loop), or None
+        when the loop was only explored up to the unrolling bound."""
+        if st.in_generic or st.depth > 3 or self._dry:
             self.loops_bounded += 1
-            return
+            st.note(f"the loop at {self.m.rel(st.file)}:{loop.line} is analysed only for its first "
+                    f"{self.bound} iterations (nested or deep loop: not generalised)")
+            return None
         names = self._assigned_names(loop.body, set())
         fresh, invs = self._infer_invariants(loop, st, names)
-        h = st.fork()
-        h.abstract = 1
-        for name in names:
-            if name in fresh:
-                h.env[name] = fresh[name]
-            elif h.env.get(name) is not None and h.env[name].kind in ("buf", "list"):
-                continue
-            else:
-                h.env[name] = self._fresh_like(name, h.env.get(name), loop.line)
+
+        def generic(tainted):
+            h = st.fork()
+            h.abstract = 1
+            h.in_generic = 1
+            for name in names:
+                old = h.env.get(name)
+                if name in fresh:
+                    x = fresh[name]
+                    if name in tainted and not x.taint:
+                        x = V("int", x.z, True)
+                        self.cats[x.z.decl().name()] = ("attacker", "int")
+                    h.env[name] = x
+                elif old is not None or name in tainted:
+                    h.env[name] = self._fresh_like(name, old, loop.line, taint=name in tainted)
+            h.pc += invs
+            return h
+
+        tainted, base, ends, converged = set(), None, [], False
+        self._dry += 1
+        try:
+            for _ in range(3):                 # taint fixpoint over one generic iteration
+                h = generic(tainted)
+                base, ends, new = h.fork(), [], set()
+                for s1, cv in self.ev(loop.cond, h):
+                    c = self.as_bool(cv)
+                    if not self.feasible(s1.pc, c):
+                        continue
+                    s1.pc.append(c)
+                    for end in self.exec_block(loop.body, [s1]):
+                        if end.status in (None, "continue", "break"):
+                            ends.append(end)
+                        new |= {n for n in names if end.env.get(n) is not None and end.env[n].taint}
+                if new <= tainted:
+                    converged = True
+                    break
+                tainted |= new
+        finally:
+            self._dry -= 1
+        if converged:
+            h = base
+            # value-set invariant for strings: a string the loop overwrites without reading it keeps either its
+            # entry value or one of the values assigned in the body (inductive: the set is closed by one iteration)
+            for name in names - set(fresh):
+                g = h.env.get(name)
+                if g is None or g.kind != "str" or not z3.is_const(g.z):
+                    continue
+                gname = g.z.decl().name()
+                vals = [st.env.get(name)] + [e.env.get(name) for e in ends]
+                if any(v is None or v.kind not in ("str", "unk") for v in vals):
+                    continue
+                zs = [z for z in (self.as_str(v) for v in vals) if not z.eq(g.z)]   # unchanged on that path
+                if not zs or any(gname in {x.decl().name() for x in self._vars([z])} for z in zs):
+                    continue
+                uniq = list({str(z): z for z in zs}.values())[:6]
+                h.pc.append(z3.Or(*[g.z == z for z in uniq]))
+        else:
+            h = generic(tainted)
         inv_txt = "; ".join(self._pretty(i) for i in invs[:4]) or "none"
         h.trace.append((h.file, loop.line, f"generic iteration > {self.bound} (inductive invariants: {inv_txt})",
                         "branch", h.func))
-        h.pc += invs
+        exit_state = h.fork()
+        exit_state.in_generic = st.in_generic          # after the loop: sequential loops are generalised again
         for s1, cv in self.ev(loop.cond, h):
             c = self.as_bool(cv)
             if not self.feasible(s1.pc, c):
@@ -2313,6 +2879,7 @@ class Analyzer:
             s1.pc.append(c)
             self.exec_block(loop.body, [s1])
         self.loops_generalised += 1
+        return exit_state
 
     # ===================================================== entry points
     def _param_value(self, p: ir.Param, argc_var=None):

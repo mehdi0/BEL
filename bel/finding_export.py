@@ -259,7 +259,8 @@ def finding_json(app, fid):
     for si, (a3, (rl, file, line), v) in enumerate(R.site_list):
         if file == f.file and rl == f.rule and not v["sat"]:
             safe_same_rule.append({"line": line, "code": a3.m.line_text(file, line),
-                                   "status": "undecided" if v["unknown"] else "proven safe"})
+                                   "status": "undecided" if v["unknown"] else "no exploitable path (UNSAT under the model)",
+                                   "assumptions": sorted(v.get("assumptions", ()))})
     header = _numbered(m, f.file, 1, 40)
 
     sink_kind = f.features.get("sink_kind") or f.features.get("property")

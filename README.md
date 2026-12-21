@@ -20,14 +20,19 @@ The solver can only give three answers, and BEL reports each one for what it is:
 
 | Answer | Verdict | What you get |
 |---|---|---|
-| **SAT** | **VULNERABLE** | the full path from the entry point to the sink (file:line of every step, across files), the minimal conditions the attacker must meet, a **concrete input that proves it** (the *witness*) and a fix |
-| **UNSAT** | **SAFE (proven)** | a proof that no input can reach the forbidden zone on any explored path, exported as SMT-LIB and re-checkable by anyone |
+| **SAT** | **VULNERABLE** | the full path from the entry point to the sink (file:line of every step, across files), the conditions the attacker must meet, a **concrete input that proves it** (the *witness*) and a fix |
+| **UNSAT** | **NO EXPLOITABLE PATH** | a proof that no input reaches the modelled forbidden zone on any explored path, **with the list of assumptions it depends on**, exported as SMT-LIB and re-checkable by anyone |
 | **unknown** | **UNDECIDED** | the solver ran out of time; listed apart and never counted as safe |
 
 There is **no AI and no heuristic scoring in the analysis**: deterministic parsers, one intermediate
 representation for every language, and a solver. Same code, same answer.
 
 BEL is free for non-commercial use. See [Licence](#licence).
+
+> **Status: beta.** Version 1.3 was spent on one goal: no wrong "no exploitable path". A proof is only as good as
+> the model behind it, so every UNSAT now says what it assumes, and an [anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md)
+> of code built to fool the engine runs on every change. See [What a proof covers](#what-a-proof-covers) and the
+> [changelog](CHANGELOG.md).
 
 > **Purpose and responsible use.** BEL is built for education and for defence: it helps development and security
 > teams find and fix exploitable weaknesses in **their own code, before it is released**, proactively. Use it only
@@ -38,8 +43,12 @@ BEL is free for non-commercial use. See [Licence](#licence).
 
 - **A finding comes with its proof of exploit.** Every report carries a concrete input, computed by the solver,
   that satisfies every branch on the path and lands in the forbidden zone. No "possible issue", no severity guess.
-- **"Safe" means proven, not "nothing matched".** When BEL says a sink is safe, it hands you the SMT-LIB file
-  that proves it. Anyone can re-check it with a fresh solver, without trusting BEL.
+- **"No exploitable path" is a proof, and it says what it assumes.** When BEL says a sink cannot be exploited,
+  it hands you the SMT-LIB file that proves it and the assumptions the proof rests on (a sanitizer's contract,
+  an unmodelled call, a loop bound). Anyone can re-check the proof with a fresh solver, without trusting BEL.
+- **The forbidden zone depends on the context.** The same value is checked differently inside SQL quotes or
+  in a numeric position, in HTML text or in an unquoted attribute, in single quotes or bare in a shell
+  command. An escaping function used in the wrong place is a finding, not a pass.
 - **It follows the code, not the text.** Branches, guards, sanitizers, helpers in other files, loops (proven for
   any number of iterations with inductive invariants), framework routes and access-control filters.
 - **12 languages, one engine.** C, C++, Python, TypeScript/JavaScript, Java, Kotlin, C#, PHP, Go, Ruby, Rust:
@@ -49,7 +58,7 @@ BEL is free for non-commercial use. See [Licence](#licence).
 - **Deterministic and offline.** No AI, no cloud, no telemetry. Same code, same answer, on your machine.
 
 <p align="center">
-  <img src="docs/assets/bel-attack-map.png" alt="BEL attack map on OWASP RailsGoat: exploitable paths in red, proven-safe points in green" width="900">
+  <img src="docs/assets/bel-attack-map.png" alt="BEL attack map on OWASP RailsGoat: exploitable paths in red, points with no exploitable path in green" width="900">
 </p>
 
 ---
@@ -86,7 +95,7 @@ def backup():
 ```text
 $ bel analyze examples/webapp
 VERDICT: VULNERABLE
-coverage: python: 3 files; 19 functions; 11 entry points; 14 sensitive points; 7 UNSAT proofs
+coverage: python: 3 files; 19 functions; 11 entry points; 14 sensitive points; 8 UNSAT proofs
 
 [1] CWE-78 Improper Neutralization of Special Elements used in an OS Command
       MITRE hierarchy: CWE-78 <- CWE-77 <- CWE-74 <- CWE-707
@@ -96,9 +105,12 @@ coverage: python: 3 files; 19 functions; 11 entry points; 14 sensitive points; 7
        > app.py:32    entry: app.backup()
       -> app.py:34    call build_backup_cmd()
       !! app.py:35    <- vulnerable point
-    EXPLOITABILITY CONDITIONS (minimal):
-      [attacker must] ';' in request.args.get('dir')
-    WITNESS (concrete input that proves it): request.args.get('dir') = ';'
+    EXPLOITABILITY CONDITIONS (reduced: no condition implied by the others):
+      [attacker must] ';' in request.args.get('dir') OR '|' in request.args.get('dir') OR
+                      '$' in request.args.get('dir') OR '\n' in request.args.get('dir') OR ...
+    ATTACKER POWER: attacker-controlled string reaches os.system() (unquoted in a shell command:
+                    ; | & $ ` ( ) < > and new lines start another command)
+    WITNESS (concrete input that proves it): request.args.get('dir') = ')'
     FIX:       do not pass attacker input to a shell: start the program with an argument list
                and no shell, escape it (shlex.quote, escapeshellarg) or use an allowlist
 ```
@@ -141,9 +153,9 @@ Every release on the [Releases](https://github.com/mehdi0/BEL/releases) page has
 Each archive has a `.sha256` file next to it. Check it, extract the archive and run `bel`:
 
 ```bash
-sha256sum -c bel-1.2.0-linux-x86_64.tar.gz.sha256      # macOS: shasum -a 256 -c ...
-tar xzf bel-1.2.0-linux-x86_64.tar.gz
-./bel-1.2.0-linux-x86_64/bel --version
+sha256sum -c bel-1.3.0-linux-x86_64.tar.gz.sha256      # macOS: shasum -a 256 -c ...
+tar xzf bel-1.3.0-linux-x86_64.tar.gz
+./bel-1.3.0-linux-x86_64/bel --version
 ```
 
 The binaries are not code-signed yet. Homebrew and the install script handle this for you; if you download an
@@ -217,7 +229,7 @@ Each SARIF result carries the vulnerable line, the whole path as a code flow, th
 ### Web app
 
 `bel serve` opens a local page where you pick a folder and watch the analysis live: every query sent to Z3
-appears in the solver log (`unsat` = proven safe, `SAT` = witness found).
+appears in the solver log (`unsat` = no exploitable path for that query, `SAT` = witness found).
 
 <p align="center">
   <img src="docs/assets/bel-scan.png" alt="BEL web app while it analyses a project, with the live Z3 solver log" width="900">
@@ -226,9 +238,10 @@ appears in the solver log (`unsat` = proven safe, `SAT` = witness found).
 Then you get:
 
 - **Attack map**: a 3D graph from entry points through functions to vulnerable points (red) and points
-  proven safe (green). Click a node for path, code, conditions, witness and fix.
+  with no exploitable path (green). Click a node for path, code, conditions, witness and fix, or for the
+  proof and the assumptions it depends on.
 - **Input space**: a 3D grid over two attacker-controlled dimensions, where every cell is a question to
-  the solver (see [the input space](#8-the-input-space)).
+  the solver (see [the input space](#11-the-input-space)).
 - Export of a single finding as Word or JSON (code of every function on the path, formulas, witness,
   HTTP request template), ready for a second review.
 
@@ -240,15 +253,15 @@ on every API call. The page loads Three.js and two fonts from public CDNs.
 ## How it works: the mathematics
 
 ```text
- file / folder ─► parsers (C, C++, Python, TS/JS, Java, C#, PHP, Go) ─► common IR
+ file / folder ─► parsers (C, C++, Python, TS/JS, Java, Kotlin, C#, PHP, Go, Ruby, Rust) ─► common IR
                                          │
          symbolic execution from every entry point (routes, controllers, main, roots of the call graph)
          each path π becomes a formula PC_π over the attacker's inputs
                                          │
-         at every sensitive point s:   Z3 decides   D ∧ PC_π ∧ V_s
-              SAT     ─► witness, path, minimal conditions, attacker power
-              UNSAT   ─► proof: the forbidden zone is unreachable on this path
-              unknown ─► undecided
+         at every sensitive point s:   Z3 decides   D ∧ PC_π ∧ K ∧ V_s(context)
+              SAT     ─► witness, path, reduced conditions, attacker power
+              UNSAT   ─► proof: the forbidden zone is unreachable on this path, + its assumptions
+              unknown ─► the forbidden zone is split into cases; still unknown ─► undecided
                                          │
          features of the violation ─► rules ─► CWE + MITRE hierarchy
 ```
@@ -258,18 +271,22 @@ on every API call. The page loads Three.js and two fonts from public CDNs.
 Everything the attacker controls (route parameters, query string, body, headers, `argv`, `input()`...)
 becomes a free variable of the right sort:
 
-- strings: $s \in \Sigma^{\*}$, where $\Sigma$ is the printable ASCII alphabet;
-- integers: $n \in \mathbb{Z}$, restricted to 32 bits in C and C++;
+- strings: $s \in \Sigma^{\*}$, where $\Sigma$ is **every** character: control characters, new lines and Unicode
+  included;
+- integers: $n \in \mathbb{Z}$, restricted to 32 bits in C and C++ (see [integers](#10-integers));
 - booleans.
 
-Let $x = (x_1, \dots, x_k)$ be all these variables. A **domain constraint** $D(x)$ keeps them realistic:
+Let $x = (x_1, \dots, x_k)$ be all these variables. The **domain constraint** $D(x)$ of a proof is
 
 $$
-D(x) \;=\; \bigwedge_{s_i \text{ string}} \big( s_i \in \Sigma^{\*} \;\wedge\; |s_i| \le L \big)
+D(x) \;=\; \bigwedge_{s_i \text{ string}} |s_i| \le L
 \;\wedge\; \bigwedge_{n_j \text{ int, C/C++}} \big( -2^{31} \le n_j \le 2^{31}-1 \big)
 $$
 
-with $L = 4096$ by default (`max_input_len` in `specs/default.json`). Data that the attacker does not
+with $L = 4096$ by default (`max_input_len` in `specs/default.json`). Up to version 1.2 the strings of a proof
+were also limited to printable ASCII, to keep witnesses readable. That silently left new lines and control
+characters out of every proof, so a filter that forgot `\n` could be "proven" safe. Readability is now handled
+only after a model exists ([readable witnesses](#8-readable-witnesses)) and never narrows what a proof covers. Data that the attacker does not
 control (database rows, configuration, the output of a command) is a variable too, labelled *state*, so
 BEL can tell "the attacker can do this" from "this happens only if the database holds a strange value".
 
@@ -292,7 +309,12 @@ $$
 Infeasible branches (those with $PC_\pi$ unsatisfiable) are pruned as soon as they appear.
 Calls to functions of the analysed code are inlined, across files, with their own parameters bound to the
 caller's expressions. Library functions have models (string concatenation, `strlen`, `atoi`, `sprintf`,
-`str.replace`, ...); a function without a model returns a fresh unknown value.
+`str.replace`, regular-expression matches with each language's anchors, ...). A function without a model
+returns a fresh unknown value that **keeps the taint** of its arguments and of its receiver: if any input
+came from the attacker, so does the result. A method that stores its argument (`append`, `push`, `add`,
+`put`, `StringBuilder.append`...) makes the container carry that data. When BEL does decide that a value holds
+no attacker data (an unmodelled call with clean inputs, the content of a file or a database record), that
+decision is recorded and listed next to every proof that depends on it.
 
 ### 3. A vulnerability is a forbidden zone
 
@@ -305,19 +327,59 @@ that break the rule there. Some of them:
 | index out of range, Python | `a[i]`, length $n$ | $i < -n \;\vee\; i \ge n$ |
 | index out of range, Java / Kotlin / C# / Go / Rust | `a[i]`, length $n$ | $i < 0 \;\vee\; i \ge n$ (an exception or a panic: denial of service) |
 | division by zero | `a / d` | $d = 0$ |
-| OS command injection | `os.system(q)` | $\mathrm{contains}(q, \texttt{";"}) \;\wedge\; \bigvee_{a \in A(q)} \mathrm{contains}(a, \texttt{";"})$ |
-| SQL injection | `execute(q)` | $\mathrm{contains}(q, \texttt{"'"}) \;\wedge\; \bigvee_{a \in A(q)} \mathrm{contains}(a, \texttt{"'"})$ |
-| path traversal | `open(p)` | $\mathrm{contains}(p, \texttt{"../"}) \;\wedge\; \bigvee_{a \in A(p)} \mathrm{contains}(a, \texttt{"../"})$ |
-| SSRF | `requests.get(u)` | $\mathrm{prefixOf}(a, u) \;\wedge\; \lvert a \rvert > 0$, where $a$ is an attacker string at the start of $u$ |
+| SQL, OS command, HTML, path | `execute(q)`, `system(q)`, `send(q)`, `open(q)` | $\bigvee_{p \in P(q)} V_{\mathrm{kind}}\big(\mathrm{ctx}(p),\, p\big)$, see below |
+| code, template, format string, regex, XXE | `eval(q)`, ... | $\mathrm{contains}(q, m) \;\wedge\; \bigvee_{a \in A(q)} \mathrm{contains}(a, m)$ for the marker $m$ of the sink kind |
+| SSRF, open redirect | `requests.get(u)` | $\mathrm{prefixOf}(a, u) \;\wedge\; \lvert a \rvert > 0$, where $a$ is an attacker string at the start of $u$ |
+| integer overflow, C / C++ | `a * b` | $a \cdot b > 2^{31}-1 \;\vee\; a \cdot b < -2^{31}$ |
 | missing authorization | `delete_user(...)` | $\neg\, \mathrm{guarded}$, where *guarded* means an access check is part of $PC_\pi$ |
 
-$A(q)$ is the set of attacker-controlled string variables that occur in the expression $q$. The second
-half of the injection formulas matters: the dangerous character must come **from the attacker**, not from
-a constant the program wrote itself.
+$A(q)$ is the set of attacker-controlled variables that occur in $q$: the dangerous character must come
+**from the attacker**, not from a constant the program wrote itself.
 
-A **sanitizer** (escaping, quoting, parameterised queries, `shlex.quote`, `htmlspecialchars`, ...) returns
-a new value that no longer carries the attacker label. After it, $A(q) = \emptyset$ and $V$ is the constant
-*false*: the point is proven safe.
+#### Context-aware forbidden zones
+
+A query, a command, a page or a path is built as a concatenation $q = c_0 \cdot p_1 \cdot c_1 \cdot p_2 \cdots$
+of constants $c_i$ and pieces $p_j$. For every piece that carries attacker data, the constant text written
+before it decides the **context** the piece lands in, and the context decides what breaks out of it:
+
+| Sink | Context of the piece $p$ (from the text before it) | $p$ is in the forbidden zone when |
+|---|---|---|
+| SQL | inside a literal quoted with $q$ | $\mathrm{contains}(p, q) \vee \mathrm{contains}(p, \texttt{"\\"})$ |
+| SQL | outside quotes: a number or an identifier | $p \notin [\texttt{A-Za-z0-9\_.}]^{\*}$ |
+| shell | unquoted | $p$ contains one of `; \| & $ `` ` `` ( ) < >`, a new line or a carriage return |
+| shell | inside `'...'` / inside `"..."` | $p$ contains `'` / $p$ contains one of `" $ `` ` `` \` |
+| HTML | text | $\mathrm{contains}(p, \texttt{"<"})$ |
+| HTML | attribute quoted with $q$ | $\mathrm{contains}(p, q)$, and for `href`, `src`, `action`...: $\mathrm{prefixOf}(\texttt{"javascript:"}, p) \vee \mathrm{prefixOf}(\texttt{"data:"}, p)$ |
+| HTML | unquoted attribute or inside a tag | $p$ contains a space, a tab, a new line, `>`, `<`, `=`, a quote or a backtick |
+| HTML | inside `<script>` | in a JavaScript string: the quote, `\`, `</` or a new line; elsewhere: $p \notin [\texttt{A-Za-z0-9\_}]^{\*}$ |
+| path | anywhere | $p$ contains `../` or `..\`, is `..` or ends with `/..` |
+| path | at the start of the path | also an absolute path (`/...`, `\...`), unless the path condition checks a constant base prefix |
+
+The whole forbidden zone is the disjunction over the pieces. This is why `"WHERE id = " + escape(x)` is a SQL
+injection (no quote to break out of, and `1 OR 1=1` has none) while `"WHERE name = '" + escape(x) + "'"` is not,
+and why `html.escape` protects `<p>` text but not `<img alt=` followed by an unquoted value.
+
+#### Sanitizers are contracts, not erasers
+
+A sanitizer `y = f(x)` (escaping, quoting, `shlex.quote`, `htmlspecialchars`, `secure_filename`...) does **not**
+remove the attacker label. Its output $y$ stays an attacker variable, and what the sanitizer guarantees becomes
+a constraint $K_f(y)$, conjoined to the query **only at sinks of the kinds it is listed for**:
+
+| Contract | Meaning of $K_f(y)$ | Examples |
+|---|---|---|
+| escape | $y$ contains none of the characters special for that sink kind (SQL: `' " \`; HTML: `< > " ' & `` ` ``) | `mysqli_real_escape_string`, `html.escape`, `htmlspecialchars` |
+| literal | $y \in [\texttt{A-Za-z0-9\_}]^{\*}$: a complete quoted or encoded token, harmless in any position | `shlex.quote`, `pg.escapeLiteral`, `PDO::quote`, `re.escape`, `urlencode` |
+| digits | $y \in [\texttt{0-9}]^{\*}$ | `intval` |
+| filename | no `/`, no `\`, not `.` or `..` | `secure_filename`, `basename`, `Path.GetFileName` |
+| normalize | no `..` segment (the code is assumed to compare the result with its base directory) | `realpath`, `File.expand_path`, `canonicalize` |
+
+For an escaping function the identity on harmless inputs is added too, $K_f(x) \Rightarrow y = x$, so the
+witness is a real input. At a sink of another kind the contract does not apply, only a weaker fact that holds
+for every sanitizer: it adds no character except its own escape sequences (entities, backslashes, quotes, `%XX`),
+so for every other character $c$ that matters at that sink, $\mathrm{contains}(y, c) \Rightarrow \mathrm{contains}(x, c)$.
+An HTML escaper in front of a shell is therefore reported (`$(` goes through it untouched; medium confidence, with
+the evidence "html.escape neutralises html contexts, not shell"), while an SQL escaper followed by
+`htmlspecialchars` keeps its protection inside SQL quotes. Contracts are data: `sanitizer_contracts` in `specs/default.json` assigns one to each sanitizer.
 
 Each language keeps its own semantics where it matters for security, written explicitly into the IR:
 
@@ -329,23 +391,26 @@ Each language keeps its own semantics where it matters for security, written exp
 | Go, Rust | panic | panic | only when the program started is a shell with `-c` |
 | JavaScript, Ruby | `undefined` / `nil`, no crash | `Infinity` / exception in Ruby | a string goes to a shell, an argument list does not |
 
-That is why `system("ping", "-c", "1", host)` in Ruby or `Command::new("ping").arg(&host)` in Rust are proven
-safe (no shell ever parses `host`), while `Command::new("sh").arg("-c").arg(script)` is not.
+That is why `system("ping", "-c", "1", host)` in Ruby or `Command::new("ping").arg(&host)` in Rust have no
+exploitable path to command injection (no shell ever parses `host`), while `Command::new("sh").arg("-c").arg(script)` does.
 
 Strings are not approximated by "tainted or not": Z3 reasons on them with the theory of sequences
 (concatenation, length, `contains`, `prefixOf`, regular-expression membership). A check such as
 `if name.contains("..") { return }` adds $\neg\,\mathrm{contains}(name, \texttt{".."})$ to the path, and the
-solver proves on its own that `"../"` can no longer appear in the file path built from `name`.
+solver proves on its own that `"../"` can no longer appear in the file path built from `name`. Regular
+expressions keep the anchors of their language: in Ruby `^` and `$` match at line boundaries, so
+`host =~ /^[a-z0-9.-]+$/` is bypassed by a new line, and BEL finds it; `/\A[a-z0-9.-]+\z/` is not.
 
 ### 4. The central question
 
 At every sensitive point $s$ reached by a path $\pi$, BEL asks Z3 whether this formula is satisfiable:
 
 $$
-\exists x \;:\; D(x) \;\wedge\; A_{\mathrm{env}} \;\wedge\; PC_\pi(x) \;\wedge\; V_s(x)
+\exists x \;:\; D(x) \;\wedge\; A_{\mathrm{env}} \;\wedge\; PC_\pi(x) \;\wedge\; K(x) \;\wedge\; V_s(x)
 $$
 
-where $A_{\mathrm{env}}$ are global assumptions (for example $1 \le argc \le 64$ in C).
+where $A_{\mathrm{env}}$ are global assumptions (for example $1 \le argc \le 64$ in C) and $K$ the contracts of the
+sanitizers whose outputs reach the point.
 
 - **SAT**: Z3 returns a model $M$, an assignment of every variable. $M$ follows the path and lands inside
   the forbidden zone, so **it is an exploit input**. That is the witness.
@@ -355,12 +420,15 @@ $$
 \forall x \;:\; D(x) \wedge PC_\pi(x) \;\Rightarrow\; \neg V_s(x)
 $$
 
-  The path is safe, and the query is saved as an SMT-LIB file. `bel check-proofs` re-runs every file with
-  a fresh solver and must get `unsat` for each.
+  No input exploits the point along this path, and the query is saved as an SMT-LIB file. `bel check-proofs`
+  re-runs every file with a fresh solver and must get `unsat` for each.
 
-- **unknown**: Z3 hit its time limit. The point is **undecided**: neither a bug nor a proof.
+- **unknown**: Z3 could not decide. Its theory of strings is incomplete on disjunctions, so BEL then splits the
+  forbidden zone $V = V_1 \vee \dots \vee V_n$ and asks one query per case: SAT if one case is SAT (that model is
+  the witness), UNSAT only if every case is UNSAT (one proof file per case). If a case is still unknown the
+  point is **undecided**: neither a bug nor a proof.
 
-A point is reported **proven safe** only when *every* path that reaches it is UNSAT, that is when
+A point is reported with **no exploitable path** only when *every* path that reaches it is UNSAT, that is when
 
 $$
 \Big( \bigvee_{\pi \,\to\, s} PC_\pi(x) \Big) \;\wedge\; D(x) \;\wedge\; V_s(x) \quad \text{is unsatisfiable.}
@@ -405,28 +473,31 @@ def ping
 end
 ```
 
-The path condition says the attacker's string has no `;`, the forbidden zone says the command contains one
-that came from the attacker:
+`host` lands unquoted in a shell command, so the forbidden zone is "any metacharacter of an unquoted shell
+word", and the path condition only removes `;`:
 
 $$
 PC = \neg\,\mathrm{contains}(h, \texttt{";"}), \qquad
-V = \mathrm{contains}(\texttt{"ping -c 1 "} \cdot h, \texttt{";"}) \;\wedge\; \mathrm{contains}(h, \texttt{";"})
+V = \bigvee_{m \,\in\, \{ ; \;|\; \&\; \$ \;\text{`}\; (\;)\; <\; >\; \backslash n\; \backslash r \}} \mathrm{contains}(h, m)
 $$
 
 ```smt2
 (declare-const h String)
-(assert (str.in_re h (re.* (re.range " " "~"))))                  ; D: printable
-(assert (<= (str.len h) 4096))
+(assert (<= (str.len h) 4096))                                     ; D
 (assert (not (str.contains h ";")))                                ; PC
-(assert (and (str.contains (str.++ "ping -c 1 " h) ";")
-             (str.contains h ";")))                                ; V
-(check-sat)          ; unsat  ->  proven safe for ";"
+(assert (or (str.contains h ";") (str.contains h "|") (str.contains h "&")
+            (str.contains h "$") (str.contains h "`") (str.contains h "(")
+            (str.contains h ")") (str.contains h "<") (str.contains h ">")
+            (str.contains h "\n") (str.contains h "\r")))           ; V
+(check-sat)          ; sat  ->  witness h = "<", a deny-list of ";" is not a fix
 ```
 
-The proof is exactly as strong as the forbidden zone: it rules out `;`, not `|` or `` ` ``. The spec says which
-character each sink kind is checked for, so a weaker filter is reported, not silently accepted.
+With an allowlist, `return head(:bad_request) unless host.match?(/\A[a-z0-9.-]+\z/)`, the path condition becomes
+$h \in [\texttt{a-z0-9.-}]^{+}$, which shares no character with $V$: Z3 answers `unsat`, and that file is the proof.
+Version 1.2 checked only `;` here and called the deny-list safe; that is the kind of error the
+[anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md) exists to catch.
 
-### 5. Minimal exploitability conditions
+### 5. Reduced exploitability conditions
 
 A path can carry dozens of conditions; most of them do not matter for the attack. BEL removes, one at a
 time, every condition implied by the others plus the violation:
@@ -435,8 +506,9 @@ $$
 c_j \text{ is dropped} \iff \Big( \bigwedge_{i \ne j} c_i \Big) \wedge V \wedge \neg c_j \;\text{ is unsatisfiable}
 $$
 
-What remains is the small set of conditions the attacker really has to meet, split into *attacker must*,
-*access control* and *system state*.
+What remains is an irredundant set of conditions (no one is implied by the others; not necessarily the
+smallest such set), split into *attacker must*, *access control* and *system state*. On very long paths only
+the last 40 conditions are reduced.
 
 ### 6. Attacker power
 
@@ -451,7 +523,21 @@ For the example above, $t = idx$ gives "reachable index from $-2^{31}$ to 19": t
 the buffer and up to 10 elements past its end. BEL uses Z3's optimiser and falls back to a binary search over
 $t \le m$ when the optimiser cannot answer.
 
-### 7. Readable witnesses
+### 7. The assumptions of a proof
+
+A model always simplifies the program, and a proof is only as strong as the model. So every UNSAT records the
+modelling decisions it actually depends on, found from the variables of its query and the path that led to it:
+
+- the contract of each sanitizer whose output reaches the point;
+- each unmodelled call, unsupported construct, file or database read that BEL decided carries no attacker data;
+- loops analysed only up to the unrolling bound;
+- integer semantics where the language wraps around and the model does not.
+
+`bel analyze` prints them under each point with no exploitable path and in a summary at the end, the JSON report
+has them per point, and the web app shows them next to the proof. A point that depends on nothing beyond the
+model of the run (the list printed under *MODEL*) is the strongest kind of result BEL gives.
+
+### 8. Readable witnesses
 
 Any model is a valid witness, but `"\x7f\x00..."` helps nobody. Before showing it, BEL asks again with
 extra constraints and keeps the first satisfiable one:
@@ -460,9 +546,12 @@ $$
 D \wedge PC_\pi \wedge V \wedge \bigwedge_i \big( s_i \in [A\text{-}Za\text{-}z0\text{-}9]^{\*} \wedge |s_i| \le 12 \big)
 $$
 
-then the same with a few punctuation characters allowed, then without the length limit.
+then the same with a few punctuation characters allowed, then without the length limit. When a sanitizer is
+on the path, the first attempts also ask for its output to equal its input, so the witness is an input you can
+send. These constraints are added only after the proof query was answered SAT: they never decide whether a
+point is safe.
 
-### 8. Loops: unrolling plus inductive invariants
+### 9. Loops: unrolling plus inductive invariants
 
 Loops are unrolled $k$ times (`--bound`, default 8). That alone would prove nothing about iteration 9 or
 iteration 10 000, so after the unrolled iterations BEL analyses **one generic iteration**: every variable
@@ -484,11 +573,32 @@ $$
 D \wedge PC_0 \wedge I(x') \wedge \mathrm{cond}(x') \wedge PC_{\mathrm{body}} \wedge V
 $$
 
-If it is **UNSAT**, the point is safe for **any number of iterations**, not just the first $k$. If it is SAT,
-the finding is reported with medium confidence, because $I$ may be weaker than the states the loop can
-really reach.
+If it is **UNSAT**, there is no exploitable path for **any number of iterations**, not just the first $k$. If it is
+SAT, the finding is reported with medium confidence, because $I$ may be weaker than the states the loop can
+really reach. Three more rules keep the generic iteration honest:
 
-### 9. The input space
+- **Collections are generalised too.** A list modified by the loop becomes a list of unknown length, a C buffer
+  gets unknown contents (still shorter than its size: overflowing writes are checked where they happen).
+- **Taint is a fixpoint.** Which variables carry attacker data at the generic iteration is computed by running
+  it until nothing new is tainted, so a value tainted at iteration 10 and used at iteration 20 is found.
+- **Strings get a value-set invariant.** A string the loop overwrites without reading it is either its entry
+  value or one of the values the body assigns, $\; x' = x_0 \vee x' = e_1 \vee \dots \vee x' = e_n$, which is
+  inductive by construction and keeps the sanitizers' contracts.
+
+The code after the loop is analysed from the generic state as well, with the loop condition false: it covers an
+exit after any number of iterations. A loop nested inside a generic iteration is not generalised again: it is
+explored for $k$ iterations, and every proof that depends on it says so.
+
+### 10. Integers
+
+In C and C++ a signed `int` overflow is undefined behaviour, and in practice it wraps: `n * 4` with
+`n = 536870912` allocates almost nothing. Z3's integers are mathematical, so BEL checks it explicitly: every
+`+`, `-` and `*` whose operands depend on the attacker is a sensitive point with the forbidden zone
+$r > 2^{31} - 1 \vee r < -2^{31}$ (CWE-190), and the path continues only without the overflow, as after a
+crash. Unsigned wrap-around is not modelled. In Java, Kotlin, C#, Go, Rust, PHP and JavaScript integers are
+modelled as mathematical integers: the proofs that involve integer arithmetic list this as an assumption.
+
+### 11. The input space
 
 For a finding, the web app draws the space of inputs over two dimensions $(a, b)$ chosen among the variables
 that occur in $V$ and $PC$ (attacker variables first, string lengths $|s|$ for strings, and
@@ -506,7 +616,7 @@ is one solver query, classified in this order:
 A fixed version of the code shows the red **E** cells turning into violet **F** cells: the forbidden zone is
 still there, but no path leads into it.
 
-### 10. Authorization without annotations
+### 12. Authorization without annotations
 
 You do not declare "only admins may delete". BEL recognises sensitive operations (verbs such as `delete*`,
 `setRole`, `resetPassword`, `grant`, and modifying SQL such as `DELETE` or `UPDATE ... SET role`), and access
@@ -517,7 +627,7 @@ access check is a term of $PC_\pi$ or guards the entry point.
 Then it compares paths: if the same operation is protected on some paths and not on others, the
 unprotected ones are reported with **high** confidence and the evidence "protected in X, not here".
 
-### 11. Naming the vulnerability
+### 13. Naming the vulnerability
 
 The engine knows no vulnerability names. It emits the **features** of each violation, for example
 `{property: bounds, op: write, memory: unsafe}` or `{property: dataflow, sink_kind: sql}`. The rules in
@@ -534,7 +644,7 @@ dropped.
 | Injections | SQL, NoSQL, OS command, code (`eval`), template, regex, XXE, PHP file inclusion |
 | Files and network | path traversal, SSRF (also **stored**: URL read from the database), open redirect |
 | Web | XSS (only when the response is HTML), mass assignment, prototype pollution, ReDoS |
-| Memory and arithmetic | out-of-bounds read and write, index out of range, division by zero, format string |
+| Memory and arithmetic | out-of-bounds read and write, index out of range, division by zero, integer overflow (C / C++), format string |
 | Access control | missing authorization (inferred), **IDOR** (a record chosen by the user without an ownership check) |
 | Dangerous APIs | JWT without verification, `verify=False`, unsafe YAML or deserialization, weak hashes and randomness, debug mode, `CORS *` |
 
@@ -542,8 +652,9 @@ With `--secrets`, BEL also reports private keys, cloud and API tokens, JWTs, cre
 hard-coded passwords, plus the URLs, IP addresses and e-mail addresses in the code. **This part is pattern
 matching, not a proof.** Values are always masked in reports.
 
-Everything BEL checks is data, not code: sources, sinks, sanitizers, entry points and forbidden zones are in
-`specs/default.json`, the naming rules in `specs/classification.json`. Use `--spec` to pass your own.
+Everything BEL checks is data, not code: sources, sinks, sanitizers and their contracts, entry points and
+forbidden zones are in `specs/default.json`, the naming rules in `specs/classification.json`. Use `--spec` to
+pass your own.
 
 ---
 
@@ -575,7 +686,14 @@ spec. The engine, the proofs and the classification do not change.
 `python3 tests/run_tests.py` runs the regression suite. The testbed in `examples/testbed` (intentionally
 vulnerable code, never deploy it) has 129 vulnerabilities in 12 languages, 67 safe twins and 17 traps: BEL finds
 all 129 with no false positive. Passing it is necessary, not sufficient, since the testbed was written together
-with the tool. The C and C++ witnesses crash the real binaries under AddressSanitizer and UBSan at the
+with the tool.
+
+The [anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md) goes the other way: 12 vulnerabilities
+written to be **wrongly proven safe** (a deny-list that forgets `$(`, an escaping function in a numeric SQL
+position or an unquoted attribute, an HTML escaper in front of a shell, taint through an unmodelled method, an
+absolute path, a value tainted beyond the unrolled loop iterations, a C integer overflow, Ruby line anchors) and
+their safe twins. BEL 1.2 proved every one of them safe; BEL 1.3 finds all 12 and keeps every twin UNSAT. Every
+false UNSAT found from now on becomes a case there. The C and C++ witnesses crash the real binaries under AddressSanitizer and UBSan at the
 predicted lines (`./run_demo.sh`).
 
 ### Real projects
@@ -585,30 +703,36 @@ Code that BEL was not written for. Thanks to the authors of these projects: go a
 | Project | Language | What BEL reports |
 |---|---|---|
 | [OWASP RailsGoat](https://github.com/OWASP/railsgoat) (`f5951f1`), intentionally vulnerable | Ruby | 12 findings in the Ruby code, all of them vulnerabilities the project plants: SQL injection, command injection in the file backup, insecure `Marshal` deserialization, mass assignment (`permit!`), unsafe reflection with `constantize` (3), path traversal on download and upload, open redirect after login, IDOR on pay entries, XSS through `html_safe`. 3 more, with medium confidence, are in vendored JavaScript libraries (`$.extend` in jQuery plugins, whose parameters BEL assumes the attacker controls): exclude them with `--exclude app/assets` |
-| [DVWA](https://github.com/digininja/DVWA), intentionally vulnerable | PHP | the command injections, the SQL injections (low, blind low and high, brute force), the open redirects, the JSONP XSS and an `eval` of a file chosen by `id`. Misses what flows through dynamic `include`s, the "medium" SQL injection (escaped but unquoted), unrestricted upload and CSRF, which are not modelled |
-| [spring-petclinic](https://github.com/spring-projects/spring-petclinic) | Java | no findings, after 2 false positives were fixed |
-| [spring-petclinic-kotlin](https://github.com/spring-petclinic/spring-petclinic-kotlin) (`a2a8457`) | Kotlin | no findings; 19 routes, every sensitive point proven safe |
-| [eShopOnWeb](https://github.com/dotnet-architecture/eShopOnWeb) | C# | no findings, after the fixes above |
+| [DVWA](https://github.com/digininja/DVWA) (`5c41a21`), intentionally vulnerable | PHP | the command injections, the SQL injections (low, medium, blind low, medium and high, brute force), the open redirects, the JSONP XSS and an `eval` of a file chosen by `id`. The "medium" SQL injections (`mysqli_real_escape_string`, then `WHERE user_id = $id` without quotes) are found since 1.3, thanks to the context-aware forbidden zones; the stored-XSS page, where the message goes through an SQL escaper and then `htmlspecialchars`, is proven to have no SQL injection. Misses what flows through dynamic `include`s, unrestricted upload and CSRF, which are not modelled |
+| [spring-petclinic](https://github.com/spring-projects/spring-petclinic) (`3be767b`) | Java | no findings, after 2 false positives were fixed; 2 entry points (pet creation and update) hit the time limit, so the verdict is PARTIAL |
+| [spring-petclinic-kotlin](https://github.com/spring-petclinic/spring-petclinic-kotlin) (`a2a8457`) | Kotlin | no findings; 19 routes, no exploitable path at any sensitive point |
+| [eShopOnWeb](https://github.com/dotnet-architecture/eShopOnWeb) (`4da8212`) | C# | no findings, after the fixes above |
 | [realworld-axum-sqlx](https://github.com/launchbadge/realworld-axum-sqlx) (`f1b2565`) | Rust | no findings; 20 routes with their `AuthUser` extractors recognised, queries checked at compile time by `sqlx::query!` |
 
 On the intentionally vulnerable projects, every report is a planted bug: zero false positives in the
 application code. On the clean ones, zero reports.
 
-### What a proof means, and what it does not
+### What a proof covers
 
-A proof is a proof **about the model** of the program: the IR, the attacker model, the library models and
-the loop abstraction. In particular:
+A proof is a proof **about the model** of the program: the IR, the attacker model, the library models, the
+sanitizer contracts and the loop abstraction. Each UNSAT lists the [assumptions](#7-the-assumptions-of-a-proof)
+it depends on. In particular:
 
-- Code BEL cannot model becomes an opaque unknown value. Unknown values never create findings on their own,
-  so unsupported code can hide vulnerabilities.
+- Code BEL cannot model becomes an opaque unknown value. It keeps the taint of its inputs; when none of them
+  came from the attacker it is clean, and that decision is listed with the proofs that rely on it. Unknown
+  values never create findings on their own, so unsupported code can still hide vulnerabilities.
+- Forbidden zones are context-aware for SQL, HTML, shell and paths. Code, template, format-string, regex and
+  XXE sinks are still checked for one marker each (for example `(` for `eval`, `{{` for templates).
+- Inside quoted SQL literals a backslash counts as a break-out (MySQL); on databases where it does not, this
+  can report a false positive. Escaping quotes by doubling them with `replace` is not recognised.
 - Objects of unknown size never produce bounds errors: BEL prefers silence to invented findings.
 - No type inference for Java and C#; framework configuration outside the code (Spring Security config,
   ASP.NET policies, `web.config`) is not read.
 - On large projects some entry points can run out of time: the verdict becomes PARTIAL and the report lists them.
-- PHP: variables that cross a dynamic `include` are not followed; an escaping function counts as a full
-  sanitizer even when the value is used without quotes.
+- PHP: variables that cross a dynamic `include` are not followed.
 - Not modelled: unrestricted file upload, CSRF, business logic, race conditions, pointer arithmetic in C and
-  C++, use-after-free and double free, iterator invalidation, virtual dispatch.
+  C++, use-after-free and double free, iterator invalidation, virtual dispatch, unsigned wrap-around in C and
+  C++, integer wrap-around in managed languages, HTTP header injection.
 - Ruby: metaprogramming (`method_missing`, `define_method`, `send` with a computed name used as a dispatcher) and
   ERB views are not analysed; a hash parameter passed whole to a model is reported as mass assignment even
   when it holds a single scalar.
@@ -617,8 +741,9 @@ the loop abstraction. In particular:
 - Kotlin: coroutines run sequentially in the model; extension functions resolve by name.
 - Not covered: Swift, Scala, Elixir.
 
-So "proven safe" means "safe for every input, along every path BEL explored, under these assumptions". It is
-much stronger than "no pattern matched", and weaker than a full formal verification of the program.
+So "no exploitable path" means "no input reaches the modelled forbidden zone, along every path BEL explored,
+under the model and the assumptions listed with the proof". It is much stronger than "no pattern matched", and
+weaker than a full formal verification of the program.
 
 ---
 
@@ -666,7 +791,7 @@ bel/ir.py              common IR                     bel/engine.py         symbo
 bel/frontend_c.py      C -> IR                       bel/frontend_cpp.py   C++ -> IR
 bel/frontend_py.py     Python -> IR                  bel/frontend_ts.py    TypeScript / JavaScript -> IR
 bel/frontend_lang.py   Java, C#, PHP -> IR           bel/frontend_go.py    Go -> IR
-bel/frontend_kotlin.py Kotlin -> IR                bel/frontend_ruby.py  Ruby -> IR
+bel/frontend_kotlin.py Kotlin -> IR                 bel/frontend_ruby.py  Ruby -> IR
 bel/frontend_rust.py   Rust -> IR
 bel/project.py         files and folders             bel/results.py        aggregation, graph
 bel/classify.py        features -> CWE               bel/cwe.py            MITRE catalog
@@ -675,6 +800,8 @@ bel/secrets_scan.py    secrets and indicators        bel/finding_export.py JSON 
 bel/docx_report.py     Word export of one finding    bel/server.py         local web app
 web/index.html         3D interface (Three.js)       specs/                what a vulnerability is
 examples/              vulnerable and fixed code     tests/run_tests.py    regression tests
+examples/false-unsat-traps/   code built to be wrongly proven safe, with its answer key
+CHANGELOG.md           what changed in each version
 packaging/             binary builds and the Homebrew formula template
 docs/assets/           logo (dark and light), icon, social preview image and screenshots
 install.sh             one-line installer for macOS and Linux

@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "0.2",
+  "version": "0.3",
   "attacker_model": "remote: controls entry-point parameters, argv, input() and HTTP request data",
   "max_input_len": 4096,
   "sources": {
@@ -745,6 +745,11 @@
       "kind": "div_zero"
     },
     {
+      "id": "int-overflow",
+      "kind": "int_overflow",
+      "comment": "C / C++: signed overflow of + - * on attacker-dependent values (undefined behaviour); the path stops after it"
+    },
+    {
       "id": "shell-injection",
       "kind": "taint",
       "sink_kind": "shell",
@@ -887,6 +892,10 @@
       "arg_by_sink": {
         "Process.Start": 1,
         "System.Diagnostics.Process.Start": 1
+      },
+      "sanitizer_contract": "literal",
+      "sanitizer_contracts": {
+        "escapeshellcmd": "escape"
       }
     },
     {
@@ -1132,7 +1141,28 @@
         "rust": []
       },
       "payload_contains": "'",
-      "guard": "use parameterised queries / prepared statements (placeholders with bound values) instead of building the SQL string"
+      "guard": "use parameterised queries / prepared statements (placeholders with bound values) instead of building the SQL string",
+      "sanitizer_contract": "escape",
+      "sanitizer_contracts": {
+        "*.escape": "literal",
+        "escape": "literal",
+        "mysql.escape": "literal",
+        "SqlString.escape": "literal",
+        "pg.escapeLiteral": "literal",
+        "*.escapeLiteral": "literal",
+        "*.escapeIdentifier": "literal",
+        "pg_escape_literal": "literal",
+        "pq.QuoteLiteral": "literal",
+        "pq.QuoteIdentifier": "literal",
+        "*.quote": "literal",
+        "*.quote_identifier": "literal",
+        "*.quote_column_name": "literal",
+        "*.quote_table_name": "literal",
+        "*.sanitize_sql": "literal",
+        "*.sanitize_sql_array": "literal",
+        "*.sanitize_sql_for_conditions": "literal",
+        "intval": "digits"
+      }
     },
     {
       "id": "path-traversal",
@@ -1400,7 +1430,17 @@
         ]
       },
       "payload_contains": "../",
-      "guard": "normalise the path and check that it stays inside the allowed directory (keep only the file name, or resolve the real path and check its prefix)"
+      "guard": "normalise the path and check that it stays inside the allowed directory (keep only the file name, or resolve the real path and check its prefix)",
+      "sanitizer_contract": "filename",
+      "sanitizer_contracts": {
+        "*.normalize": "normalize",
+        "realpath": "normalize",
+        "File.expand_path": "normalize",
+        "*.canonicalPath": "normalize",
+        "*.canonicalize": "normalize",
+        "safe_join": "literal",
+        "*.safe_join": "literal"
+      }
     },
     {
       "id": "code-injection",
@@ -1529,7 +1569,8 @@
         "go": [],
         "ruby": []
       },
-      "guard": "never build an include path from user input: map a short key to a fixed list of files"
+      "guard": "never build an include path from user input: map a short key to a fixed list of files",
+      "sanitizer_contract": "filename"
     },
     {
       "id": "deserialization",
@@ -2097,6 +2138,14 @@
         "fmt.Fprint": 1,
         "fmt.Fprintln": 1,
         "io.WriteString": 1
+      },
+      "sanitizer_contract": "escape",
+      "sanitizer_contracts": {
+        "intval": "digits",
+        "number_format": "digits",
+        "urlencode": "literal",
+        "rawurlencode": "literal",
+        "url.QueryEscape": "literal"
       }
     },
     {
@@ -2656,7 +2705,8 @@
         ]
       },
       "payload_contains": "(",
-      "guard": "escape user input before building a regex (re.escape / escapeRegExp) or use plain string matching"
+      "guard": "escape user input before building a regex (re.escape / escapeRegExp) or use plain string matching",
+      "sanitizer_contract": "literal"
     },
     {
       "id": "xxe",
@@ -2714,7 +2764,8 @@
         "ruby": []
       },
       "payload_contains": "<!ENTITY",
-      "guard": "parse XML with external entities disabled (defusedxml, XMLParser(resolve_entities=False, no_network=True))"
+      "guard": "parse XML with external entities disabled (defusedxml, XMLParser(resolve_entities=False, no_network=True))",
+      "sanitizer_contract": "literal"
     },
     {
       "id": "idor",

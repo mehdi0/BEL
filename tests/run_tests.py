@@ -27,7 +27,14 @@ EXPECTED = {
                ("CWE-89", "storage.py", 11)},
     "node-api": {("CWE-78", "src/server.ts", 30), ("CWE-22", "src/server.ts", 35), ("CWE-918", "src/server.ts", 45),
                  ("CWE-601", "src/server.ts", 50), ("CWE-862", "src/server.ts", 59), ("CWE-79", "src/server.ts", 73),
+                 ("CWE-79", "src/server.ts", 46),   # fetched page of an attacker-chosen URL sent back as HTML
                  ("CWE-89", "src/store.ts", 9)},
+    # anti false-UNSAT suite: each T is easy to wrongly prove safe; the S twins must stay UNSAT (ANSWER_KEY.md)
+    "false-unsat-traps": {("CWE-78", "traps.py", 29), ("CWE-89", "traps.py", 45), ("CWE-79", "traps.py", 61),
+                          ("CWE-79", "traps.py", 75), ("CWE-78", "traps.py", 82), ("CWE-78", "traps.py", 91),
+                          ("CWE-22", "traps.py", 101), ("CWE-78", "traps.py", 122), ("CWE-78", "traps.py", 155),
+                          ("CWE-190", "traps.c", 13), ("CWE-190", "traps.c", 31),
+                          ("CWE-78", "traps_controller.rb", 8)},
     # mixed project in 12 languages: see its ANSWER_KEY.md
     "testbed": {("CWE-89", "server-node/src/db.ts", 9), ("CWE-78", "server-node/src/app.ts", 31),
                 ("CWE-22", "server-node/src/app.ts", 42), ("CWE-918", "server-node/src/app.ts", 63),

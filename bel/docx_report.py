@@ -255,7 +255,7 @@ def finding_docx(app, fid):
             ).bold = True
             _code_block(doc, step["context"], highlight=step["line"])
 
-    _h(doc, "Exploitability conditions (minimal)")
+    _h(doc, "Exploitability conditions (reduced)")
     labels = {"attacker": "The attacker must", "auth": "Access control", "state": "System state"}
     any_c = False
     for k in ("attacker", "auth", "state"):

@@ -309,7 +309,7 @@
     </div>
     <div class="tabs">
       <div class="tab on" data-f="vuln">Exploitable</div>
-      <div class="tab" data-f="safe">Proven safe</div>
+      <div class="tab" data-f="safe" title="UNSAT for the modelled property, under the listed assumptions">No exploitable path</div>
       <div class="tab" data-f="undecided">Undecided</div>
       <div class="tab" data-f="weak">State only</div>
       <div class="tab" data-f="secrets" id="tabSecrets">Secrets</div>
@@ -736,12 +736,12 @@ $("#close").onclick = () => { $("#right").classList.remove("open"); selected = n
 function renderHeader() {
   const c = DATA.coverage, v = DATA.verdict;
   $("#root").textContent = c.root;
-  $("#verdict").className = "verdict " + (v.startsWith("VULN") || v.startsWith("NOTHING") ? "v" : v.startsWith("SAFE") ? "s" : "p");
+  $("#verdict").className = "verdict " + (v.startsWith("VULN") || v.startsWith("NOTHING") ? "v" : v.startsWith("NO EXPLOITABLE") ? "s" : "p");
   $("#verdict").textContent = v;
   const files = Object.values(c.files_by_language || {}).reduce((a, b) => a + b, 0);
   const langs = Object.keys(c.files_by_language || {}).join(" + ") || "files";
   $("#stats").innerHTML = [
-    [DATA.findings.filter((f) => f.attacker_controlled).length, "exploitable"], [DATA.safe_sites.length, "proven safe"], [c.proofs, "UNSAT proofs"],
+    [DATA.findings.filter((f) => f.attacker_controlled).length, "exploitable"], [DATA.safe_sites.length, "no exploitable path"], [c.proofs, "UNSAT proofs"],
     [files, langs], [c.entries, "entry points"], [c.elapsed_s + "s", "time"],
   ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
 }
@@ -788,7 +788,7 @@ function renderList() {
     }
   } else {
     const und = filter === "undecided", arr = und ? (DATA.undecided_sites || []) : DATA.safe_sites;
-    if (!arr.length) h = `<div class="empty">${und ? "No undecided point: Z3 reached a verdict everywhere." : "No point proven safe."}</div>`;
+    if (!arr.length) h = `<div class="empty">${und ? "No undecided point: Z3 reached a verdict everywhere." : "No point with a proof of no exploitable path."}</div>`;
     else if (und) h = `<div class="empty">Z3 hit its time limit on some paths here: no witness was found, but there is no proof either. Raise the time per entry point or lower the loop unrolling.</div>`;
     for (const s of arr) {
       const c = s.classification || {};
@@ -871,7 +871,7 @@ function select(kind, id, focus) {
       <h3>Exploitation path</h3><div class="timeline">${f.trace.map((t, i) => `
         <div class="step ${t.kind} ${t.kind === "sink" ? "open" : ""}" data-i="${i}"><div><span class="n">${esc(t.file)}:${t.line}</span> &nbsp;${esc(t.note)}</div>
         ${codeBlock(t.context, t.line)}</div>`).join("")}</div>
-      <h3>Exploitability conditions (minimal)</h3>${conds.join("") || '<div class="cond">none: any input that reaches this point</div>'}
+      <h3>Exploitability conditions (reduced)</h3>${conds.join("") || '<div class="cond">none: any input that reaches this point</div>'}
       ${f.power ? `<h3>Attacker power</h3><div style="font-size:12.5px;line-height:1.5">${esc(f.power)}</div>` : ""}
       ${wit.length ? `<h3>Witness (concrete proof)</h3><div class="kv">${wit.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v.value)}</span>`).join("")}</div>` : ""}
       <h3>Reproduce</h3><div class="repro"><button class="copy">copy</button>${esc(f.reproducer)}</div>
@@ -884,17 +884,21 @@ function select(kind, id, focus) {
       h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip v">${esc(c.id)}</span><span class="chip v">undecided</span></div>
       <h2>${esc(c.name)}</h2><div class="loc">${esc(s.file)}:${s.line}</div>${chainHtml(c)}
       <h3>Code</h3><div class="step open nodot">${codeBlock(s.context, s.line)}</div>
-      <h3>Solver result</h3><div style="font-size:12.5px;line-height:1.55"><b style="color:var(--green)">${s.paths_unsat}</b> paths proven safe (UNSAT),
+      <h3>Solver result</h3><div style="font-size:12.5px;line-height:1.55"><b style="color:var(--green)">${s.paths_unsat}</b> paths with no exploitable path (UNSAT),
         <b style="color:var(--violet)">${s.unknown}</b> paths where Z3 hit its time limit (<i>unknown</i>). No witness was found, but this is <b>not a proof</b>:
         the point is still open. Raise the time per entry point, lower the loop unrolling, or review it by hand.</div>
       <button class="btn" id="go-space">Show the input space &rarr;</button>`;
     } else
-    h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip g">${esc(c.id)}</span><span class="chip g">proven safe</span></div>
+    h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip g">${esc(c.id)}</span><span class="chip g">no exploitable path</span></div>
       <h2>${esc(c.name)}</h2><div class="loc">${esc(s.file)}:${s.line}</div>${chainHtml(c)}
       <h3>Code</h3><div class="step open nodot">${codeBlock(s.context, s.line)}</div>
       <h3>Proof</h3><div style="font-size:12.5px;line-height:1.55">On <b>${s.paths_unsat}</b> path${s.paths_unsat === 1 ? "" : "s"} reaching this point, Z3 proved that
-        <i>path AND forbidden zone</i> is <b style="color:var(--green)">unsatisfiable</b> (UNSAT): no input leads to the violation.
+        <i>path AND forbidden zone</i> is <b style="color:var(--green)">unsatisfiable</b> (UNSAT): no input leads to the modelled violation.
         ${s.unknown ? `<br><span style="color:var(--amber)">${s.unknown} paths with unknown result (solver timeout).</span>` : ""}</div>
+      <h3>What this proof assumes</h3><div style="font-size:12.5px;line-height:1.55">${(s.assumptions || []).length
+        ? s.assumptions.map((a) => `<div class="cond">${esc(a)}</div>`).join("")
+        : '<div class="cond">nothing beyond the model of the run</div>'}
+        ${(DATA.model || []).map((a) => `<div class="cond" style="opacity:.7">model: ${esc(a)}</div>`).join("")}</div>
       <button class="btn" id="go-space">Show the input space &rarr;</button>`;
   }
   D.innerHTML = h; $("#right").classList.add("open");

@@ -45,7 +45,9 @@ void reset(int n) {
 
 void ping(const char *host) {
     char cmd[128];
-    if (strchr(host, ';') || strchr(host, '|') || strchr(host, '&') || strchr(host, '`')) {
+    if (strchr(host, ';') || strchr(host, '|') || strchr(host, '&') || strchr(host, '`') ||
+        strchr(host, '$') || strchr(host, '(') || strchr(host, ')') || strchr(host, '<') ||
+        strchr(host, '>') || strchr(host, '\n') || strchr(host, '\r')) {
         return;
     }
     snprintf(cmd, sizeof(cmd), "ping -c 1 %s", host);
