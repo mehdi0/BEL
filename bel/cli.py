@@ -47,6 +47,7 @@ def analyze_path(a):
                     entry_timeout=a.timeout, exclude=tuple(a.exclude or ()),
                     include_tests=a.include_tests, include_deps=a.include_deps, progress=_progress,
                     scan_secrets=a.secrets)
+    R.strict = bool(getattr(a, "strict", False))
     if sys.stderr.isatty():
         sys.stderr.write("\r\033[2K")
     return R
@@ -182,6 +183,9 @@ def main(argv=None):
     an.add_argument("--emit-proofs", metavar="DIR", help="save the UNSAT proofs as SMT-LIB")
     an.add_argument("--html", metavar="FILE", help="also save the interactive 3D map as an HTML file")
     an.add_argument("--sarif", metavar="FILE", help="also save the findings as SARIF 2.1.0 (GitHub / GitLab code scanning)")
+    an.add_argument("--strict", action="store_true",
+                    help="count a proof that rests on a risky assumption (unmodelled call, stored data, loop bound, "
+                         "unverified sanitizer contract, integer semantics) as undecided, not as no exploitable path")
     an.add_argument("--fail-on", choices=("any", "high", "never"), default="any",
                     help="exit code 1 on any finding (default), only on high-confidence ones, or never")
     an.set_defaults(fn=cmd_analyze)
@@ -191,6 +195,14 @@ def main(argv=None):
     ck = sub.add_parser("check-proofs", help="re-check SMT-LIB proofs")
     ck.add_argument("dir")
     ck.set_defaults(fn=cmd_check)
+    vc = sub.add_parser("verify-contracts", help="run the real sanitizers (Python, Node, PHP, Ruby, Go) on hostile "
+                                                 "strings and check the contracts the spec gives them")
+    vc.add_argument("--node-path", default=os.environ.get("NODE_PATH"),
+                    help="node_modules folder with the npm packages to test (escape-html, he, lodash, ...)")
+    vc.add_argument("--write", action="store_true", help="save the result in specs/verified_contracts.json")
+    vc.add_argument("-n", type=int, default=1500, help="strings in the corpus")
+    vc.set_defaults(fn=lambda a: __import__("bel.contract_check", fromlist=["main"]).main(
+        (["--node-path", a.node_path] if a.node_path else []) + (["--write"] if a.write else []) + ["-n", str(a.n)]))
     lc = sub.add_parser("license", help="licence terms")
     lc.set_defaults(fn=cmd_license)
     a = p.parse_args(argv)

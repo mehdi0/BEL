@@ -30,11 +30,14 @@ EXPECTED = {
                  ("CWE-79", "src/server.ts", 46),   # fetched page of an attacker-chosen URL sent back as HTML
                  ("CWE-89", "src/store.ts", 9)},
     # anti false-UNSAT suite: each T is easy to wrongly prove safe; the S twins must stay UNSAT (ANSWER_KEY.md)
-    "false-unsat-traps": {("CWE-78", "traps.py", 29), ("CWE-89", "traps.py", 45), ("CWE-79", "traps.py", 61),
-                          ("CWE-79", "traps.py", 75), ("CWE-78", "traps.py", 82), ("CWE-78", "traps.py", 91),
-                          ("CWE-22", "traps.py", 101), ("CWE-78", "traps.py", 122), ("CWE-78", "traps.py", 155),
-                          ("CWE-190", "traps.c", 13), ("CWE-190", "traps.c", 31),
-                          ("CWE-78", "traps_controller.rb", 8)},
+    "false-unsat-traps": {("CWE-78", "traps.py", 31), ("CWE-89", "traps.py", 47), ("CWE-79", "traps.py", 63),
+                          ("CWE-79", "traps.py", 77), ("CWE-78", "traps.py", 84), ("CWE-78", "traps.py", 93),
+                          ("CWE-22", "traps.py", 103), ("CWE-78", "traps.py", 124), ("CWE-78", "traps.py", 157),
+                          ("CWE-190", "traps.c", 13), ("CWE-190", "traps.c", 31), ("CWE-787", "traps.c", 40),
+                          ("CWE-787", "traps.c", 58),
+                          ("CWE-78", "traps_controller.rb", 8), ("CWE-89", "traps.py", 178),
+                          ("CWE-78", "traps.py", 207), ("CWE-22", "traps.py", 224), ("CWE-22", "traps.py", 253),
+                          ("CWE-22", "TrapsController.java", 27)},
     # mixed project in 12 languages: see its ANSWER_KEY.md
     "testbed": {("CWE-89", "server-node/src/db.ts", 9), ("CWE-78", "server-node/src/app.ts", 31),
                 ("CWE-22", "server-node/src/app.ts", 42), ("CWE-918", "server-node/src/app.ts", 63),
@@ -135,14 +138,22 @@ EXPECTED = {
                 ("CWE-862", "api-rust/src/main.rs", 124)},
 }
 
+# points that must NOT be reported as "no exploitable path" (second-order flows: reported apart, never proven)
+NOT_PROVEN = {"false-unsat-traps": {("traps.py", 245)}}
+
 ok = True
 for name, expected in EXPECTED.items():
     R = results.run(os.path.join(ROOT, "examples", name), SPEC, CLF)
     got = {(f.cls["id"], an.m.rel(f.file), f.line) for _, an, f in R.findings()}
     incomplete = any(an.incomplete for _, an in R.analyzers)
-    passed = got == expected and not incomplete
+    proven = {(an.m.rel(f), l) for an, (r, f, l), v in R.site_list if not v["sat"] and not v["unknown"]}
+    wrong = NOT_PROVEN.get(name, set()) & proven
+    second = {(an.m.rel(f.file), f.line) for _, an, f in R.findings(show_all=True) if not f.attacker_controlled}
+    missing2 = NOT_PROVEN.get(name, set()) - second
+    passed = got == expected and not incomplete and not wrong and not missing2
     ok = ok and passed
     print(f"{'PASS' if passed else 'FAIL'}  {name:<28} found={len(got)} expected={len(expected)}")
     if not passed:
-        print("      missing:", expected - got, " unexpected:", got - expected, " incomplete:", incomplete)
+        print("      missing:", expected - got, " unexpected:", got - expected, " incomplete:", incomplete,
+              " wrongly proven:", wrong, " second-order not reported:", missing2)
 sys.exit(0 if ok else 1)

@@ -204,7 +204,8 @@ class _Lower:
         if isinstance(t, c_ast.PtrDecl):
             out.append(ir.Decl(L, d.name, "str"))
         else:
-            out.append(ir.Decl(L, d.name, "int"))
+            names = t.type.names if isinstance(t, c_ast.TypeDecl) and hasattr(t.type, "names") else []
+            out.append(ir.Decl(L, d.name, "int", None, ir.c_int_type(names)))
         if d.init is not None and not isinstance(d.init, c_ast.InitList):
             out.append(ir.Assign(L, ir.Name(L, d.name), self.expr(d.init)))
         return out
@@ -302,26 +303,30 @@ class _Lower:
         return out
 
     def _switch(self, n):
-        """switch -> chain of ifs; the 'break' at the end of each case is removed."""
+        """switch -> chain of ifs with C fall-through (see ir.lower_switch); a final 'break' ends a group."""
         L = self.ln(n)
         cond = self.expr(n.cond)
-        cases, default = [], []
+        groups = []
         items = n.stmt.block_items if isinstance(n.stmt, c_ast.Compound) else [n.stmt]
+
+        def add(label, stmts):
+            body = []
+            for st_ in stmts or []:
+                if isinstance(st_, (c_ast.Case, c_ast.Default)):      # case 1: case 2: ... (nested labels)
+                    add(st_.expr if isinstance(st_, c_ast.Case) else None, st_.stmts)
+                    return
+                body += self.block(st_)
+            last = (stmts or [None])[-1]
+            jumps = isinstance(last, (c_ast.Break, c_ast.Return, c_ast.Continue, c_ast.Goto))
+            groups.append(([self.expr(label) if label is not None else None],
+                           [x for x in body if not isinstance(x, ir.Break)], jumps))
+
         for it in items or []:
             if isinstance(it, c_ast.Case):
-                body = []
-                for s in it.stmts or []:
-                    body += self.block(s)
-                body = [s for s in body if not isinstance(s, ir.Break)]
-                cases.append((self.expr(it.expr), body))
+                add(it.expr, it.stmts)
             elif isinstance(it, c_ast.Default):
-                for s in it.stmts or []:
-                    default += self.block(s)
-                default = [s for s in default if not isinstance(s, ir.Break)]
-        chain = default
-        for val, body in reversed(cases):
-            chain = [ir.If(L, ir.Compare(L, "==", cond, val), body, chain)]
-        return chain
+                add(None, it.stmts)
+        return ir.lower_switch(L, cond, groups)
 
     def function(self, fd: c_ast.FuncDef) -> ir.Function:
         decl = fd.decl
@@ -337,7 +342,8 @@ class _Lower:
                 kind = "str"
             else:
                 kind = "int"
-            params.append(ir.Param(p.name, kind))
+            names = t.type.names if isinstance(t, c_ast.TypeDecl) and hasattr(t.type, "names") else []
+            params.append(ir.Param(p.name, kind, ir.c_int_type(names) if kind == "int" else ""))
         body = self.block(fd.body)
         return ir.Function(decl.name, params, body, self.ln(fd), file=self.path, qualname=decl.name)
 

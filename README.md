@@ -30,9 +30,10 @@ representation for every language, and a solver. Same code, same answer.
 BEL is free for non-commercial use. See [Licence](#licence).
 
 > **Status: beta.** Version 1.3 was spent on one goal: no wrong "no exploitable path". A proof is only as good as
-> the model behind it, so every UNSAT now says what it assumes, and an [anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md)
-> of code built to fool the engine runs on every change. See [What a proof covers](#what-a-proof-covers) and the
-> [changelog](CHANGELOG.md).
+> the model behind it, so every UNSAT now says what it assumes and whether that assumption is risky, sanitizer
+> contracts are tested against the real functions, an [anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md)
+> of code built to fool the engine runs on every change, and the [OWASP Benchmark](#independent-benchmark) score is
+> published as it is. See [What a proof covers](#what-a-proof-covers) and the [changelog](CHANGELOG.md).
 
 > **Purpose and responsible use.** BEL is built for education and for defence: it helps development and security
 > teams find and fix exploitable weaknesses in **their own code, before it is released**, proactively. Use it only
@@ -153,9 +154,9 @@ Every release on the [Releases](https://github.com/mehdi0/BEL/releases) page has
 Each archive has a `.sha256` file next to it. Check it, extract the archive and run `bel`:
 
 ```bash
-sha256sum -c bel-1.3.0-linux-x86_64.tar.gz.sha256      # macOS: shasum -a 256 -c ...
-tar xzf bel-1.3.0-linux-x86_64.tar.gz
-./bel-1.3.0-linux-x86_64/bel --version
+sha256sum -c bel-1.3.1-linux-x86_64.tar.gz.sha256      # macOS: shasum -a 256 -c ...
+tar xzf bel-1.3.1-linux-x86_64.tar.gz
+./bel-1.3.1-linux-x86_64/bel --version
 ```
 
 The binaries are not code-signed yet. Homebrew and the install script handle this for you; if you download an
@@ -189,6 +190,9 @@ bel analyze path/to/repo --html map.html         # interactive 3D attack map in 
 bel analyze examples/safe_server.c --emit-proofs proofs   # save the UNSAT proofs as SMT-LIB
 bel check-proofs proofs                                   # re-check them with a fresh solver
 
+bel analyze path/to/repo --strict                # a proof that rests on a risky assumption counts as undecided
+bel verify-contracts                             # run the real sanitizers and check their contracts
+
 bel serve                                        # local web app: folder picker, live solver log, 3D map
 bel update-cwe                                   # download the latest CWE catalog from MITRE
 bel license                                      # licence terms
@@ -204,7 +208,8 @@ Main options of `analyze`:
 | `--timeout S` | seconds per entry point (default 20) |
 | `--exclude DIR` | skip a folder (repeatable) |
 | `--include-tests`, `--include-deps` | also analyse tests, or dependencies and build output |
-| `--show-all` | also violations that depend only on internal state, not on the attacker |
+| `--show-all` | also violations that depend only on internal state, and second-order paths through stored data |
+| `--strict` | a "no exploitable path" that rests on a risky assumption (unmodelled call, stored data, loop bound, unverified contract, integer semantics) is reported as undecided |
 | `--fail-on any\|high\|never` | exit code 1 on any finding (default), only on high-confidence ones, or never |
 | `--dump-ir` | print the intermediate representation |
 
@@ -367,10 +372,11 @@ a constraint $K_f(y)$, conjoined to the query **only at sinks of the kinds it is
 
 | Contract | Meaning of $K_f(y)$ | Examples |
 |---|---|---|
-| escape | $y$ contains none of the characters special for that sink kind (SQL: `' " \`; HTML: `< > " ' & `` ` ``) | `mysqli_real_escape_string`, `html.escape`, `htmlspecialchars` |
+| escape | $y$ contains none of the characters special for that sink kind (SQL: `' " \`; HTML: `< > " ' &`) | `mysqli_real_escape_string`, `html.escape`, `htmlspecialchars` |
 | literal | $y \in [\texttt{A-Za-z0-9\_}]^{\*}$: a complete quoted or encoded token, harmless in any position | `shlex.quote`, `pg.escapeLiteral`, `PDO::quote`, `re.escape`, `urlencode` |
 | digits | $y \in [\texttt{0-9}]^{\*}$ | `intval` |
-| filename | no `/`, no `\`, not `.` or `..` | `secure_filename`, `basename`, `Path.GetFileName` |
+| filename | no `/`, no `\`, not `.` or `..` | `secure_filename`, `sanitize-filename` |
+| component | no `/` unless $y$ is exactly `/`; it **can** be `..` | `basename`, `filepath.Base`, `Path.GetFileName`, `File.getName` |
 | normalize | no `..` segment (the code is assumed to compare the result with its base directory) | `realpath`, `File.expand_path`, `canonicalize` |
 
 For an escaping function the identity on harmless inputs is added too, $K_f(x) \Rightarrow y = x$, so the
@@ -379,7 +385,31 @@ for every sanitizer: it adds no character except its own escape sequences (entit
 so for every other character $c$ that matters at that sink, $\mathrm{contains}(y, c) \Rightarrow \mathrm{contains}(x, c)$.
 An HTML escaper in front of a shell is therefore reported (`$(` goes through it untouched; medium confidence, with
 the evidence "html.escape neutralises html contexts, not shell"), while an SQL escaper followed by
-`htmlspecialchars` keeps its protection inside SQL quotes. Contracts are data: `sanitizer_contracts` in `specs/default.json` assigns one to each sanitizer.
+`htmlspecialchars` keeps its protection inside SQL quotes. Contracts are data: `sanitizer_contracts` in
+`specs/default.json` assigns one to each sanitizer.
+
+A function defined in the analysed project is never trusted by its name: if the project has its own `escape_sql`,
+BEL analyses its code instead of applying a contract.
+
+#### Contracts are tested against the real functions
+
+A wrong contract would turn a wrong assumption into a correct-looking proof, so `bel verify-contracts` runs the
+real sanitizers, in their own runtimes (Python, Node.js, PHP, Ruby, Go), on 1 500 hostile strings each (quotes,
+backslashes, new lines, `..`, Unicode, entities, shell and regex metacharacters) and checks the property each
+contract promises, semantically:
+
+- an SQL escape, wrapped in quotes, must give **one** literal that decodes back to the input;
+- a shell quote must give exactly **one** shell word equal to the input, with no expansion (POSIX rules);
+- an escaped regular expression must match the input and nothing else;
+- an HTML escape must leave no `< > " '` and only valid character references after `&`.
+
+It also checks the weaker property used at sinks of other kinds (no character added beyond the function's escape
+sequences). The result is `specs/verified_contracts.json`, and the assumption ledger marks those contracts as
+verified. On this release 43 contracts out of 43 pass. Getting there corrected the spec twice: `basename` in Python,
+Node.js, PHP, Ruby and Go can return `.` or `..` (so it has the weaker *component* contract, and
+`rmtree(base + "/" + basename(x))` is a finding), and PHP's `escapeshellcmd` leaves quotes in pairs (fine against
+command injection, which is what its contract promises, not against argument injection). Contracts of runtimes
+that are not installed (Java, C#, Kotlin, Rust libraries) stay "declared" and count as risky assumptions.
 
 Each language keeps its own semantics where it matters for security, written explicitly into the IR:
 
@@ -397,7 +427,11 @@ exploitable path to command injection (no shell ever parses `host`), while `Comm
 Strings are not approximated by "tainted or not": Z3 reasons on them with the theory of sequences
 (concatenation, length, `contains`, `prefixOf`, regular-expression membership). A check such as
 `if name.contains("..") { return }` adds $\neg\,\mathrm{contains}(name, \texttt{".."})$ to the path, and the
-solver proves on its own that `"../"` can no longer appear in the file path built from `name`. Regular
+solver proves on its own that `"../"` can no longer appear in the file path built from `name`. Paths follow the
+platform of the server (`"path_platform": "posix"` by default, `"windows"` in the spec when `\` and `C:` matter);
+functions that only build a path are modelled exactly, including `os.path.join(base, "/etc/passwd") ==
+"/etc/passwd"` (also `pathlib`, `Path.Combine`, `path.resolve`), and a path ending in `..` counts as a traversal
+for operations on folders (`rmtree`, `listdir`, `chmod`...), where it names the parent folder. Regular
 expressions keep the anchors of their language: in Ruby `^` and `$` match at line boundaries, so
 `host =~ /^[a-z0-9.-]+$/` is bypassed by a new line, and BEL finds it; `/\A[a-z0-9.-]+\z/` is not.
 
@@ -534,8 +568,31 @@ modelling decisions it actually depends on, found from the variables of its quer
 - integer semantics where the language wraps around and the model does not.
 
 `bel analyze` prints them under each point with no exploitable path and in a summary at the end, the JSON report
-has them per point, and the web app shows them next to the proof. A point that depends on nothing beyond the
-model of the run (the list printed under *MODEL*) is the strongest kind of result BEL gives.
+has them per point, and the web app shows them next to the proof.
+
+Each assumption has a kind, and the kind decides how much the proof is worth:
+
+| Kind | Example | Risky |
+|---|---|---|
+| unmodelled | "unmodelled call `helper()` returns a value that carries no attacker data" | yes |
+| stored | "the record returned by `find()` is stored data" | yes |
+| bounded | "the loop at `app.py:40` is analysed only for its first 8 iterations" | yes |
+| contract | "trusted contract of `escape_x()`", not verified against the real function | yes |
+| integers | "integer arithmetic is modelled with mathematical integers (Java int wraps around)" | yes |
+| verified contract | "trusted contract of `html.escape()` (verified by differential tests)" | no |
+
+A point whose proof rests on no risky assumption is **proven on the model alone** (`proven` in the text report);
+the others are **proven under listed assumptions** (`assumes`). The verdict counts both. With `--strict`, the
+second kind is reported as undecided: use it when "no exploitable path" must mean exactly that.
+
+#### Second-order data
+
+A value read back from a file, a database or a command output that was selected with the attacker's input
+(`open(base + name).read()`, the rows of a query built from the request, the output of a command) is not chosen
+directly by the attacker, but it may hold data the attacker stored there earlier. BEL keeps it tainted with a
+**second-order** label. A forbidden zone reached only through second-order data is reported apart (`--show-all`,
+medium confidence, the evidence says how to exploit it) and the point is never counted as having no exploitable
+path.
 
 ### 8. Readable witnesses
 
@@ -565,7 +622,9 @@ modified by the loop is replaced by a fresh variable $x'$, constrained only by t
 3. **Consecution**: keep only the candidates preserved by one iteration from a state where all current
    candidates hold. With $I = \bigwedge \mathcal{C}$ and $T(x, x')$ the effect of the body:
    $\; PC_0 \wedge I(x) \wedge \mathrm{cond}(x) \wedge T(x, x') \Rightarrow c(x')$
-4. Repeat step 3 until nothing is removed. The remaining conjunction $I$ is inductive.
+4. Repeat step 3 until nothing is removed. The remaining conjunction $I$ is inductive. Each round removes at least
+   one candidate, so this ends after at most $|\mathcal{C}| + 1$ rounds; if it ever did not, BEL would use no
+   invariant at all rather than an unchecked one.
 
 At the generic iteration the query becomes
 
@@ -579,8 +638,11 @@ really reach. Three more rules keep the generic iteration honest:
 
 - **Collections are generalised too.** A list modified by the loop becomes a list of unknown length, a C buffer
   gets unknown contents (still shorter than its size: overflowing writes are checked where they happen).
-- **Taint is a fixpoint.** Which variables carry attacker data at the generic iteration is computed by running
-  it until nothing new is tainted, so a value tainted at iteration 10 and used at iteration 20 is found.
+- **Taint is a least fixpoint.** Which variables carry attacker data at the generic iteration is computed by
+  running it until nothing new is tainted. The set only grows and is bounded by the loop's variables, so it
+  converges in at most one round per variable; a value tainted at iteration 10 that moves through five variables
+  before reaching a sink at iteration 20 is found. If it ever failed to converge, every loop variable would be
+  treated as tainted.
 - **Strings get a value-set invariant.** A string the loop overwrites without reading it is either its entry
   value or one of the values the body assigns, $\; x' = x_0 \vee x' = e_1 \vee \dots \vee x' = e_n$, which is
   inductive by construction and keeps the sanitizers' contracts.
@@ -589,14 +651,31 @@ The code after the loop is analysed from the generic state as well, with the loo
 exit after any number of iterations. A loop nested inside a generic iteration is not generalised again: it is
 explored for $k$ iterations, and every proof that depends on it says so.
 
+Two rules keep the number of paths under control without losing any: a loop that runs a known constant number
+of times (`for ch in "abc"`, `for i in range(12)`, up to 64) is unrolled completely, and when the unrolled
+iterations or the ways out of a loop exceed 16 paths, BEL stops unrolling and continues from the generic state,
+which covers all of them.
+
 ### 10. Integers
 
-In C and C++ a signed `int` overflow is undefined behaviour, and in practice it wraps: `n * 4` with
-`n = 536870912` allocates almost nothing. Z3's integers are mathematical, so BEL checks it explicitly: every
-`+`, `-` and `*` whose operands depend on the attacker is a sensitive point with the forbidden zone
-$r > 2^{31} - 1 \vee r < -2^{31}$ (CWE-190), and the path continues only without the overflow, as after a
-crash. Unsigned wrap-around is not modelled. In Java, Kotlin, C#, Go, Rust, PHP and JavaScript integers are
-modelled as mathematical integers: the proofs that involve integer arithmetic list this as an assumption.
+**C and C++ use machine integers.** The parsers record the type of every integer variable and parameter (`int`,
+`unsigned`, `short`, `size_t`, `uint8_t`..., LP64: `long` and `size_t` are 64 bits), and the engine follows the
+language:
+
+- **domain:** a variable of type $t$ ranges over $[\min_t, \max_t]$;
+- **integer promotion and usual arithmetic conversions** decide the type of every `+ - * / %` and of every
+  comparison, so `idx < sizeof(buf)` with a negative `int idx` is *false*, as in C;
+- **unsigned arithmetic wraps:** the result is $r \bmod 2^n$, so `off + len > 64` with `off = 4294967231` and
+  `len = 65` is `0 > 64`;
+- **signed overflow** is undefined behaviour: every attacker-dependent `+ - *` outside the range of its type is a
+  finding (CWE-190), and the path continues only without it, as after a crash;
+- **conversions** to a narrower or unsigned type (assignment, a `size_t` parameter of `memcpy`) are modular, so
+  `memcpy(buf, src, -1)` copies $2^{64}-1$ bytes; signed division truncates toward zero.
+
+This is the semantics of fixed-width bit-vectors, encoded with modular arithmetic on Z3 integers so it mixes freely
+with string lengths. In Java, Kotlin, C#, Go, Rust, PHP and JavaScript integers are still modelled as mathematical
+integers: the proofs that involve integer arithmetic list this as an assumption, and `--strict` does not accept
+them.
 
 ### 11. The input space
 
@@ -688,13 +767,19 @@ vulnerable code, never deploy it) has 129 vulnerabilities in 12 languages, 67 sa
 all 129 with no false positive. Passing it is necessary, not sufficient, since the testbed was written together
 with the tool.
 
-The [anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md) goes the other way: 12 vulnerabilities
-written to be **wrongly proven safe** (a deny-list that forgets `$(`, an escaping function in a numeric SQL
-position or an unquoted attribute, an HTML escaper in front of a shell, taint through an unmodelled method, an
-absolute path, a value tainted beyond the unrolled loop iterations, a C integer overflow, Ruby line anchors) and
-their safe twins. BEL 1.2 proved every one of them safe; BEL 1.3 finds all 12 and keeps every twin UNSAT. Every
-false UNSAT found from now on becomes a case there. The C and C++ witnesses crash the real binaries under AddressSanitizer and UBSan at the
-predicted lines (`./run_demo.sh`).
+The [anti false-UNSAT suite](examples/false-unsat-traps/ANSWER_KEY.md) goes the other way: 20 vulnerabilities
+written to be **wrongly proven safe**, and 13 safe twins that must stay proven. They cover a deny-list that forgets
+`$(`, escaping functions in a numeric SQL position, in an unquoted attribute or in front of a shell, taint through
+an unmodelled method, absolute paths and `os.path.join`, values tainted beyond the unrolled loop iterations or
+through five variables, a project function named like a sanitizer, `basename("..")` in front of `rmtree`, C
+integer overflow, `size_t` conversion and unsigned wrap-around, Ruby line anchors, a Java `switch` fall-through, and a
+second-order flow through a file. BEL 1.3.1 finds all 20 (the second-order one as second order) and keeps every
+twin UNSAT; BEL 1.2 missed or proved safe most of them, or found them with impossible witnesses. Eight came after
+the 1.3.0 release: seven from an independent review of its engine, one from the OWASP Benchmark run.
+Every false UNSAT found from now on becomes a case there.
+
+The C and C++ witnesses of the testbed crash the real binaries under AddressSanitizer and UBSan at the predicted
+lines (`./run_demo.sh`).
 
 ### Real projects
 
@@ -712,6 +797,47 @@ Code that BEL was not written for. Thanks to the authors of these projects: go a
 On the intentionally vulnerable projects, every report is a planted bug: zero false positives in the
 application code. On the clean ones, zero reports.
 
+### Independent benchmark
+
+The [OWASP Benchmark for Java](https://github.com/OWASP-Benchmark/BenchmarkJava) is a suite of 2 740 servlets, each
+labelled vulnerable or not, written by people unrelated to BEL. `benchmarks/owasp_benchmark.py` runs BEL on it and
+scores it like the official scorecard: per category, true positive rate (TPR), false positive rate (FPR) and their
+difference (the Youden index: 0 is random guessing, 1 is perfect). Result of BEL 1.3.1 on 30 random cases per
+category (330 cases, `--sample 30`, 10 s per entry point; [scorecard](benchmarks/owasp-benchmark-1.3.1.json)):
+
+| Category | Cases | TPR | FPR | Score |
+|---|---|---|---|---|
+| cmdi | 30 | 15% | 0% | +0.15 |
+| crypto | 30 | 100% | 0% | +1.00 |
+| hash | 30 | 67% | 0% | +0.67 |
+| ldapi (not modelled) | 30 | 0% | 0% | +0.00 |
+| pathtraver | 30 | 20% | 0% | +0.20 |
+| securecookie (not modelled) | 30 | 0% | 0% | +0.00 |
+| sqli | 30 | 72% | 0% | +0.72 |
+| trustbound (not modelled) | 30 | 0% | 0% | +0.00 |
+| weakrand | 30 | 100% | 0% | +1.00 |
+| xpathi (not modelled) | 30 | 0% | 0% | +0.00 |
+| xss | 30 | 35% | 8% | +0.28 |
+
+Average score **+0.57** on the categories BEL models, **+0.37** on all of them.
+How to read it, honestly:
+
+- **Precision is the strong side**: one false positive in 330 cases. What BEL reports, it can show.
+- **Recall is the weak side.** 48 of the 330 cases hit the time limit on an entry point, which hides whatever comes
+  after it. Many command-injection cases pass the input as an argument or an environment variable of a fixed
+  program, which BEL does not call command injection (a shell must parse the data); the Benchmark does. Most of the
+  missed path-traversal and XSS cases go through constructs the Java front end still models coarsely.
+- LDAP and XPath injection, the secure-cookie flag and trust boundaries are not modelled: 0 there is the honest score.
+- The first run of this benchmark scored +0.10 and exposed several engine problems, among them a `switch` fall-through that
+  produced a false "proven" (see the [changelog](CHANGELOG.md)); that is what an independent benchmark is for.
+
+To reproduce, or to run all 2 740 cases:
+
+```bash
+git clone --depth 1 https://github.com/OWASP-Benchmark/BenchmarkJava.git
+python3 benchmarks/owasp_benchmark.py BenchmarkJava --sample 30      # or without --sample: all cases
+```
+
 ### What a proof covers
 
 A proof is a proof **about the model** of the program: the IR, the attacker model, the library models, the
@@ -725,6 +851,12 @@ it depends on. In particular:
   XXE sinks are still checked for one marker each (for example `(` for `eval`, `{{` for templates).
 - Inside quoted SQL literals a backslash counts as a break-out (MySQL); on databases where it does not, this
   can report a false positive. Escaping quotes by doubling them with `replace` is not recognised.
+- Integers: C and C++ follow machine semantics (LP64); Java, Kotlin, C#, Go, Rust, PHP and JavaScript use
+  mathematical integers, an assumption listed with the proofs it affects.
+- Paths are POSIX unless the spec says `"path_platform": "windows"`.
+- Command injection means a shell parses the attacker's data. Passing data as an argument or an environment
+  variable of a fixed program (`exec(cmd, env)`) is argument injection at most, and is not reported as CWE-78;
+  some benchmarks count it (see [Independent benchmark](#independent-benchmark)).
 - Objects of unknown size never produce bounds errors: BEL prefers silence to invented findings.
 - No type inference for Java and C#; framework configuration outside the code (Spring Security config,
   ASP.NET policies, `web.config`) is not read.
@@ -801,6 +933,8 @@ bel/docx_report.py     Word export of one finding    bel/server.py         local
 web/index.html         3D interface (Three.js)       specs/                what a vulnerability is
 examples/              vulnerable and fixed code     tests/run_tests.py    regression tests
 examples/false-unsat-traps/   code built to be wrongly proven safe, with its answer key
+benchmarks/            OWASP Benchmark harness and its scorecard
+bel/contract_check.py  differential tests of the sanitizer contracts (bel verify-contracts)
 CHANGELOG.md           what changed in each version
 packaging/             binary builds and the Homebrew formula template
 docs/assets/           logo (dark and light), icon, social preview image and screenshots

@@ -7,6 +7,28 @@ from . import project as project_mod
 
 CONF_ORDER = {"high": 0, "medium": 1, "low": 2}
 
+# kinds of modelling assumptions that can make an UNSAT wrong; the other kinds are informational
+RISKY = ("unmodelled", "stored", "bounded", "contract", "integers")
+
+
+def assumption_kind(text):
+    if text.startswith("trusted contract of") or "adds no character" in text:
+        return "contract-verified" if "(verified by differential tests)" in text else "contract"
+    if text.startswith(("unmodelled call", "an unsupported construct", "an expression the engine")):
+        return "unmodelled"
+    if text.startswith("the record returned by"):
+        return "stored"
+    if text.startswith("the loop at"):
+        return "bounded"
+    if "mathematical integers" in text or "wrap-around is not modelled" in text or "numbers are modelled" in text:
+        return "integers"
+    return "info"
+
+
+def site_tier(v):
+    """'proven': UNSAT on the model alone; 'conditional': UNSAT, but resting on a risky assumption."""
+    return "conditional" if any(assumption_kind(a) in RISKY for a in v.get("assumptions", ())) else "proven"
+
 
 class Results:
     def __init__(self, proj, analyzers, spec, classifier, opts, elapsed):
@@ -17,6 +39,7 @@ class Results:
         self.classifier = classifier
         self.opts = opts
         self.elapsed = elapsed
+        self.strict = bool(opts.get("strict")) if isinstance(opts, dict) else False
         items = []
         for lang, an in analyzers:
             for key, f in an.findings.items():
@@ -46,12 +69,25 @@ class Results:
 
     def safe_sites(self):
         """No exploitable path: every path reaching the point is UNSAT, i.e. the modelled forbidden zone is
-        unreachable under the model and the assumptions recorded for the site (site["assumptions"])."""
-        return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and v["unknown"] == 0]
+        unreachable under the model and the assumptions recorded for the site (site["assumptions"]).
+        With strict mode, a proof that rests on a risky assumption does not count."""
+        return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and v["unknown"] == 0
+                and not (self.strict and site_tier(v) == "conditional")]
 
     def undecided_sites(self):
-        """No witness found, but Z3 gave up (timeout) on at least one path: neither proof nor bug."""
-        return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and v["unknown"] > 0]
+        """No witness found, but Z3 gave up (timeout) on at least one path: neither proof nor bug.
+        With strict mode, also the proofs that rest on a risky assumption."""
+        return [(an, k, v) for an, k, v in self.site_list if v["sat"] == 0 and (
+            v["unknown"] > 0 or (self.strict and site_tier(v) == "conditional"))]
+
+    def second_order(self):
+        return [(i, an, f) for i, an, f in self.findings(True) if not f.attacker_controlled
+                and f.evidence.startswith("second order")]
+
+    def tiers(self):
+        safe = self.safe_sites()
+        cond = sum(1 for _, _, v in safe if site_tier(v) == "conditional")
+        return len(safe) - cond, cond
 
     def verdict(self):
         parsed = sum(len(v) for v in self.proj.files.values())
@@ -66,13 +102,18 @@ class Results:
             return "VULNERABLE"
         if any(an.incomplete for _, an in self.analyzers) or self.undecided_sites():
             return "PARTIAL (time or path limits reached: incomplete analysis)"
-        if any(an.bounded for _, an in self.analyzers):
-            return ("NO EXPLOITABLE PATH up to the loop bound (bounded proof of the modelled properties, "
-                    "under the stated assumptions)")
         if not self.site_list:
             return "NO SENSITIVE POINTS FOUND"
-        return ("NO EXPLOITABLE PATH FOUND (proven for the modelled properties, on every explored path, "
-                "under the stated assumptions)")
+        proven, cond = self.tiers()
+        second = len(self.second_order())
+        tail = f"; {second} second-order paths through stored data (--show-all)" if second else ""
+        if any(an.bounded for _, an in self.analyzers):
+            return (f"NO EXPLOITABLE PATH up to the loop bound (bounded proof: {proven} points on the model alone, "
+                    f"{cond} under listed assumptions{tail})")
+        if cond:
+            return (f"NO EXPLOITABLE PATH FOUND ({proven} points proven on the model alone, {cond} under listed "
+                    f"assumptions{tail})")
+        return f"NO EXPLOITABLE PATH (proven on the model alone at all {proven} points{tail})"
 
     def assumption_summary(self):
         """Every modelling assumption that some UNSAT answer depends on, with how many points depend on it."""
@@ -94,9 +135,13 @@ class Results:
                "attacker input = entry-point parameters, argv, input(), HTTP request data",
                "forbidden zones are context-aware for SQL, HTML, shell and paths; other sinks use one marker "
                "pattern (see the README, section 'What a proof covers')",
-               "sanitizers are trusted through their contract, only for the sink kinds they are listed for"]
+               "sanitizers are trusted through their contract, only for the sink kinds they are listed for; "
+               "contracts checked against the real functions are marked verified",
+               "file paths follow POSIX rules (Linux, macOS): '\\' is not a folder separator "
+               "(set \"path_platform\": \"windows\" in the spec for Windows servers)"]
         if any(x in langs for x in ("c", "cpp")):
-            out.append("C / C++: signed overflow is a finding; unsigned wrap-around is not modelled")
+            out.append("C / C++: machine integers (LP64: int 32 bits, long and size_t 64 bits): unsigned arithmetic "
+                       "wraps, conversions follow C, signed overflow is a finding")
         if any(x in langs for x in ("java", "kotlin", "csharp", "go", "rust", "typescript", "php")):
             out.append("integer arithmetic in Java, Kotlin, C#, Go, Rust, PHP and JavaScript is modelled with "
                        "mathematical integers (no wrap-around)")

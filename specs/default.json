@@ -3,6 +3,7 @@
   "version": "0.3",
   "attacker_model": "remote: controls entry-point parameters, argv, input() and HTTP request data",
   "max_input_len": 4096,
+  "path_platform": "posix",
   "sources": {
     "calls": {
       "python": [
@@ -1439,8 +1440,80 @@
         "*.canonicalPath": "normalize",
         "*.canonicalize": "normalize",
         "safe_join": "literal",
-        "*.safe_join": "literal"
-      }
+        "*.safe_join": "literal",
+        "os.path.basename": "component",
+        "path.basename": "component",
+        "basename": "component",
+        "File.basename": "component",
+        "*.basename": "component",
+        "filepath.Base": "component",
+        "path.Base": "component",
+        "*.getName": "component",
+        "*.getFileName": "component",
+        "FilenameUtils.getName": "component",
+        "Path.GetFileName": "component",
+        "System.IO.Path.GetFileName": "component",
+        "*.name": "component",
+        "*.fileName": "component"
+      },
+      "dir_sinks": [
+        "shutil.rmtree",
+        "*.rmtree",
+        "os.rmdir",
+        "os.removedirs",
+        "os.listdir",
+        "os.scandir",
+        "os.walk",
+        "os.chmod",
+        "os.chown",
+        "shutil.chown",
+        "glob.glob",
+        "fs.rm",
+        "fs.rmSync",
+        "fs.rmdir",
+        "fs.rmdirSync",
+        "fs.readdir",
+        "fs.readdirSync",
+        "fs.promises.rm",
+        "fs.promises.readdir",
+        "fs.chmod",
+        "fs.chmodSync",
+        "rimraf",
+        "FileUtils.rm_rf",
+        "FileUtils.rm_r",
+        "FileUtils.remove_dir",
+        "FileUtils.chmod_R",
+        "Dir.glob",
+        "Dir.entries",
+        "Dir.children",
+        "Dir.rmdir",
+        "os.RemoveAll",
+        "os.ReadDir",
+        "os.Chmod",
+        "filepath.Walk",
+        "filepath.WalkDir",
+        "FileUtils.deleteDirectory",
+        "FileSystemUtils.deleteRecursively",
+        "Files.walk",
+        "Files.list",
+        "Files.newDirectoryStream",
+        "Directory.Delete",
+        "Directory.GetFiles",
+        "Directory.EnumerateFiles",
+        "fs.remove_dir_all",
+        "std.fs.remove_dir_all",
+        "fs.read_dir",
+        "std.fs.read_dir",
+        "rmdir",
+        "scandir",
+        "opendir",
+        "glob",
+        "chmod",
+        "chown",
+        "nftw",
+        "opendir"
+      ],
+      "comment_dir_sinks": "operations that act on a folder: there a path ending in '..' (the parent folder) is a traversal; for file reads and writes it only names a folder and fails"
     },
     {
       "id": "code-injection",
@@ -1570,7 +1643,10 @@
         "ruby": []
       },
       "guard": "never build an include path from user input: map a short key to a fixed list of files",
-      "sanitizer_contract": "filename"
+      "sanitizer_contract": "filename",
+      "sanitizer_contracts": {
+        "basename": "component"
+      }
     },
     {
       "id": "deserialization",
@@ -2446,6 +2522,107 @@
           "misuse": "xxe",
           "what": "lxml parser created with resolve_entities=True",
           "guard": "use resolve_entities=False, no_network=True (or defusedxml)"
+        },
+        {
+          "calls": {
+            "java": [
+              "Random",
+              "java.util.Random",
+              "Math.random",
+              "java.lang.Math.random",
+              "ThreadLocalRandom.current",
+              "java.util.concurrent.ThreadLocalRandom.current",
+              "kotlin.random.Random",
+              "Random.nextInt",
+              "Random.nextLong",
+              "Random.nextDouble"
+            ],
+            "kotlin": [
+              "Random",
+              "java.util.Random",
+              "Math.random",
+              "java.lang.Math.random",
+              "ThreadLocalRandom.current",
+              "java.util.concurrent.ThreadLocalRandom.current",
+              "kotlin.random.Random",
+              "Random.nextInt",
+              "Random.nextLong",
+              "Random.nextDouble"
+            ]
+          },
+          "misuse": "weak_random",
+          "cwe": "CWE-330",
+          "confidence": "medium",
+          "what": "a predictable random generator (java.util.Random, Math.random): not for tokens, keys or identifiers",
+          "guard": "use java.security.SecureRandom for anything an attacker must not guess"
+        },
+        {
+          "calls": {
+            "java": [
+              "MessageDigest.getInstance",
+              "java.security.MessageDigest.getInstance",
+              "DigestUtils.md5Hex",
+              "DigestUtils.sha1Hex",
+              "DigestUtils.md5",
+              "DigestUtils.sha1"
+            ],
+            "kotlin": [
+              "MessageDigest.getInstance",
+              "java.security.MessageDigest.getInstance",
+              "DigestUtils.md5Hex",
+              "DigestUtils.sha1Hex",
+              "DigestUtils.md5",
+              "DigestUtils.sha1"
+            ]
+          },
+          "arg0_regex": "^(md2|md4|md5|sha|sha-?1)$",
+          "arg0_optional_for": [
+            "DigestUtils.md5Hex",
+            "DigestUtils.sha1Hex",
+            "DigestUtils.md5",
+            "DigestUtils.sha1"
+          ],
+          "misuse": "weak_hash",
+          "cwe": "CWE-328",
+          "what": "a broken hash function (MD2, MD4, MD5, SHA-1)",
+          "guard": "use SHA-256 or stronger (for passwords: bcrypt, scrypt, Argon2)"
+        },
+        {
+          "calls": {
+            "java": [
+              "Cipher.getInstance",
+              "javax.crypto.Cipher.getInstance"
+            ],
+            "kotlin": [
+              "Cipher.getInstance",
+              "javax.crypto.Cipher.getInstance"
+            ]
+          },
+          "arg0_regex": "^(des|desede|tripledes|rc2|rc4|arcfour|blowfish|aes)($|/ecb)|^[^/]+/ecb/|^(des|desede|rc2|rc4)/",
+          "misuse": "weak_crypto",
+          "cwe": "CWE-327",
+          "what": "a broken or risky cipher (DES, 3DES, RC2, RC4, Blowfish, ECB mode; plain \"AES\" means AES/ECB in Java)",
+          "guard": "use AES/GCM/NoPadding (or ChaCha20-Poly1305) with a random nonce"
+        },
+        {
+          "calls": {
+            "java": [
+              "KeyGenerator.getInstance",
+              "javax.crypto.KeyGenerator.getInstance",
+              "SecretKeyFactory.getInstance",
+              "javax.crypto.SecretKeyFactory.getInstance"
+            ],
+            "kotlin": [
+              "KeyGenerator.getInstance",
+              "javax.crypto.KeyGenerator.getInstance",
+              "SecretKeyFactory.getInstance"
+            ]
+          },
+          "arg0_regex": "^(des|desede|tripledes|rc2|rc4|arcfour|blowfish)$",
+          "misuse": "weak_crypto",
+          "cwe": "CWE-327",
+          "what": "a key for a broken cipher (DES, 3DES, RC2, RC4, Blowfish)",
+          "guard": "generate AES keys (128 or 256 bits) and use AES/GCM"
         }
       ]
     },

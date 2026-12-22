@@ -403,8 +403,9 @@ class Lower:
                 return r
             return ir.Call(L, "__opaque__", [self.expr(fn)] + self.args(an))
         if t in ("object_creation_expression", "implicit_object_creation_expression"):
-            ty = self.dotted(_f(n, "type")) or "__new__"
-            ty = ty.split("<")[0]
+            tn = _f(n, "type")
+            ty = self.dotted(tn) or (_t(tn).strip() if tn is not None else "") or "__new__"
+            ty = ty.split("<")[0].split("(")[0].strip() or "__new__"
             an = _f(n, "arguments")
             if lang == "php":
                 an = next((c for c in n.named_children if c.type == "arguments"), None)
@@ -728,34 +729,34 @@ class Lower:
                 val = val.named_children[0]
             v = self.expr(val)
             body = _f(n, "body") or next((c for c in n.named_children if c.type in ("switch_block", "switch_body")), None)
-            cases, default = [], []
+            # groups of labels with their statements, in order; a group that does not end with break / return /
+            # throw / continue FALLS THROUGH into the next one (case 'C': case 'D': ... shares the code)
+            groups = []                                    # (labels: [value expr | None for default], stmts, jumps)
+            JUMPS = ("break_statement", "return_statement", "throw_statement", "continue_statement",
+                     "throw_expression", "yield_statement")
             for c in body.named_children if body is not None else []:
-                labels = [x for x in c.named_children if x.type in ("switch_label", "case_switch_label", "default_switch_label",
-                                                                      "case_statement", "default_statement")]
-                stmts = []
                 if c.type in ("case_statement", "default_statement"):          # PHP
                     kids = c.named_children
-                    cv = self.expr(kids[0]) if c.type == "case_statement" and kids else None
-                    for s in kids[1 if c.type == "case_statement" else 0:]:
-                        if s.type != "break_statement":
-                            stmts += self.stmt(s)
-                    if cv is None:
-                        default = stmts
-                    else:
-                        cases.append((cv, stmts))
-                    continue
-                for s in c.named_children:
-                    if s.type not in ("switch_label", "case_switch_label", "default_switch_label", "break_statement"):
+                    labs = [self.expr(kids[0])] if c.type == "case_statement" and kids else [None]
+                    body_kids = kids[1 if c.type == "case_statement" else 0:]
+                else:
+                    labels = [x for x in c.named_children if x.type in ("switch_label", "case_switch_label",
+                                                                          "default_switch_label")]
+                    if not labels:
+                        continue
+                    labs = [None if "default" in _t(lab)[:8] else
+                            (self.expr(lab.named_children[0]) if lab.named_children else None) for lab in labels]
+                    body_kids = [x for x in c.named_children if x.type not in ("switch_label", "case_switch_label",
+                                                                               "default_switch_label")]
+                stmts = []
+                for s in body_kids:
+                    if s.type != "break_statement":
                         stmts += self.stmt(s)
-                for lab in labels:
-                    if "default" in _t(lab)[:8]:
-                        default = stmts
-                    elif lab.named_children:
-                        cases.append((self.expr(lab.named_children[0]), stmts))
-            out = default
-            for cv, stmts in reversed(cases):
-                out = [ir.If(L, ir.Compare(L, "==", v, cv), stmts, out)]
-            return out
+                arrow = any(x.type in ("expression_statement", "block", "throw_statement") for x in body_kids) and \
+                    "->" in _t(c)[:120] and ":" not in _t(c).split("->")[0][-3:]
+                jumps = arrow or (bool(body_kids) and body_kids[-1].type in JUMPS)
+                groups.append((labs, stmts, jumps))
+            return ir.lower_switch(L, v, groups)
         if t == "break_statement":
             return [ir.Break(L)]
         if t == "continue_statement":

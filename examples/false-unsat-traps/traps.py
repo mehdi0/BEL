@@ -5,8 +5,10 @@
 # beyond the unrolling). Every "S" route is its safe twin and must stay UNSAT. BEL 1.2 called all the
 # T routes safe; see ANSWER_KEY.md.
 import html
+import re
 import os
 import shlex
+import shutil
 
 import MySQLdb
 from flask import Flask, abort, make_response, request
@@ -162,4 +164,91 @@ def t9():
 def s13():
     note = request.args.get("note")
     db().execute("INSERT INTO notes (body) VALUES ('" + html.escape(MySQLdb.escape_string(note)) + "')")
+    return "ok"
+
+
+# T13 a project function with a sanitizer's name that sanitizes nothing
+def escape_sql(value):
+    return value.strip()
+
+
+@app.route("/t13")
+def t13():
+    name = request.args.get("name")
+    db().execute("SELECT * FROM users WHERE name = '" + escape_sql(name) + "'")
+    return "ok"
+
+
+# S14 safe: a project function with a sanitizer's name that really rejects the dangerous characters
+def escape_shell(value):
+    for ch in ";|&$`()<>'\"\\\n\r":
+        if ch in value:
+            raise ValueError("bad character")
+    return value
+
+
+@app.route("/s14")
+def s14():
+    tag = request.args.get("tag")
+    os.system("git tag " + escape_shell(tag))
+    return "ok"
+
+
+# T14 taint that enters after the unrolled iterations and needs five generic iterations to reach the sink
+# (q -> a -> b -> c -> d -> e)
+@app.route("/t14")
+def t14():
+    n = int(request.args.get("n"))
+    q = request.args.get("q")
+    a = b = c = d = e = "x"
+    i = 0
+    while i < n:
+        if i == 20:
+            os.system("echo " + e)
+        e = d
+        d = c
+        c = b
+        b = a
+        if i == 10:
+            a = q
+        i += 1
+    return "ok"
+
+
+# T15 path traversal: os.path.join drops the base folder when the second part is absolute
+@app.route("/t15")
+def t15():
+    name = request.args.get("name")
+    if ".." in name:
+        abort(400)
+    with open(os.path.join(UPLOAD_DIR, name)) as fh:
+        return fh.read()
+
+
+# S15 safe: the same join with a name restricted to letters, digits, '_' and '-'
+@app.route("/s15")
+def s15():
+    name = request.args.get("name")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        abort(400)
+    with open(os.path.join(UPLOAD_DIR, name)) as fh:
+        return fh.read()
+
+
+# T16 second order: the content of a file chosen by the user goes to a shell. Whoever can write that file
+# (an upload, a shared folder) controls the command: never "no exploitable path"
+@app.route("/t16")
+def t16():
+    name = request.args.get("name")
+    with open(UPLOAD_DIR + "/" + secure_filename(name)) as fh:
+        job = fh.read()
+    os.system("run-job " + job)
+    return "ok"
+
+
+# T17 path traversal on a folder operation: basename("..") is "..", so rmtree deletes the parent of UPLOAD_DIR
+@app.route("/t17", methods=["POST"])
+def t17():
+    name = request.args.get("name")
+    shutil.rmtree(UPLOAD_DIR + "/" + os.path.basename(name))
     return "ok"

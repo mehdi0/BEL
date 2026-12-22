@@ -11,13 +11,13 @@ hr() { printf '\n\033[1m%s\033[0m\n' "=== $1 ==="; }
 hr "1. Vulnerable C: formal analysis"
 $PY -m bel analyze examples/vuln_server.c
 
-hr "2. Fixed C: must be SAFE (proven)"
+hr "2. Fixed C: must have NO EXPLOITABLE PATH (proven)"
 $PY -m bel analyze examples/safe_server.c --emit-proofs proofs/c
 
 hr "3. Vulnerable Python: formal analysis of the class"
 $PY -m bel analyze examples/inventory_service.py
 
-hr "4. Fixed Python: must be SAFE (proven)"
+hr "4. Fixed Python: must have NO EXPLOITABLE PATH (proven)"
 $PY -m bel analyze examples/inventory_service_safe.py --emit-proofs proofs/py
 
 hr "5. Independent check of the proofs (every SMT-LIB file must be UNSAT)"

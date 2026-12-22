@@ -1,0 +1,230 @@
+{
+  "generated": "2026-12-21",
+  "corpus": 1500,
+  "runtimes": {
+    "python": true,
+    "typescript": true,
+    "php": true,
+    "ruby": true,
+    "go": true
+  },
+  "verified": {
+    "python:html.escape:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:markupsafe.escape:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:escape:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:shlex.quote:shell": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:re.escape:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:os.path.basename:path": {
+      "contract": "component",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:secure_filename:path": {
+      "contract": "filename",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "python:*.secure_filename:path": {
+      "contract": "filename",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:escapeHtml:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:he.encode:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:validator.escape:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:escape:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:escape:sql": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:SqlString.escape:sql": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:mysql.escape:sql": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:shellQuote.quote:shell": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:escapeRegExp:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:_.escapeRegExp:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:escapeStringRegexp:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:path.basename:path": {
+      "contract": "component",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "typescript:sanitizeFilename:path": {
+      "contract": "filename",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:htmlspecialchars:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:htmlentities:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:addslashes:sql": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:escapeshellarg:shell": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:escapeshellcmd:shell": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:basename:path": {
+      "contract": "component",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:intval:sql": {
+      "contract": "digits",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:intval:html": {
+      "contract": "digits",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:urlencode:html": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:rawurlencode:html": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "php:preg_quote:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "ruby:ERB.Util.html_escape:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "ruby:CGI.escapeHTML:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "ruby:Shellwords.escape:shell": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "ruby:Regexp.escape:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "ruby:File.basename:path": {
+      "contract": "component",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "go:html.EscapeString:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "go:template.HTMLEscapeString:html": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "go:url.QueryEscape:html": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    },
+    "go:filepath.Base:path": {
+      "contract": "component",
+      "cases": 1500,
+      "adds_only_escapes": false
+    },
+    "go:path.Base:path": {
+      "contract": "component",
+      "cases": 1500,
+      "adds_only_escapes": false
+    },
+    "go:regexp.QuoteMeta:regex": {
+      "contract": "literal",
+      "cases": 1500,
+      "adds_only_escapes": true
+    }
+  },
+  "failed": {},
+  "not_run": []
+}

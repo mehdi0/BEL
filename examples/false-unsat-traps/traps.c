@@ -30,3 +30,40 @@ int next_slot(int count) {
     }
     return count + 1;
 }
+
+/* T18 a negative length passes a check made only from above: memcpy takes a size_t, so -1 is 2^64-1 */
+void copy_name(const char *src, int len) {
+    char buf[32];
+    if (len > 32) {
+        return;
+    }
+    memcpy(buf, src, len);
+}
+
+/* S18 safe: the length is checked from both sides */
+void copy_name_safe(const char *src, int len) {
+    char buf[32];
+    if (len < 0 || len > 32) {
+        return;
+    }
+    memcpy(buf, src, len);
+}
+
+/* T19 unsigned wrap-around defeats the check: off = 1, len = 4294967295 makes off + len == 0 */
+void copy_at(const char *src, unsigned int off, unsigned int len) {
+    char buf[64];
+    if (off + len > 64) {
+        return;
+    }
+    memcpy(buf, src, len);
+}
+
+/* S19 safe: idx is converted to size_t for the comparison, so a negative idx fails it */
+char char_at(int idx) {
+    char buf[16];
+    memset(buf, 'a', sizeof(buf));
+    if (idx < sizeof(buf)) {
+        return buf[idx];
+    }
+    return 0;
+}

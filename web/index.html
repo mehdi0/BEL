@@ -311,7 +311,7 @@
       <div class="tab on" data-f="vuln">Exploitable</div>
       <div class="tab" data-f="safe" title="UNSAT for the modelled property, under the listed assumptions">No exploitable path</div>
       <div class="tab" data-f="undecided">Undecided</div>
-      <div class="tab" data-f="weak">State only</div>
+      <div class="tab" data-f="weak" title="violations that depend only on internal state, and second-order paths through stored data">State / 2nd order</div>
       <div class="tab" data-f="secrets" id="tabSecrets">Secrets</div>
     </div>
     <div class="list" id="list"></div>
@@ -779,7 +779,7 @@ function renderList() {
   }
   if (filter === "vuln" || filter === "weak") {
     const arr = DATA.findings.filter((f) => (filter === "vuln") === f.attacker_controlled);
-    if (!arr.length) h = `<div class="empty">${filter === "vuln" ? "No violation reachable by the attacker." : "No violation that depends only on internal state."}</div>`;
+    if (!arr.length) h = `<div class="empty">${filter === "vuln" ? "No violation reachable by the attacker." : "No violation that depends only on internal state, and no second-order path."}</div>`;
     for (const f of arr) {
       const c = f.classification || {};
       h += `<div class="item ${selected?.kind === "finding" && selected.id === f.id ? "sel" : ""}" data-k="finding" data-id="${f.id}">
@@ -889,7 +889,7 @@ function select(kind, id, focus) {
         the point is still open. Raise the time per entry point, lower the loop unrolling, or review it by hand.</div>
       <button class="btn" id="go-space">Show the input space &rarr;</button>`;
     } else
-    h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip g">${esc(c.id)}</span><span class="chip g">no exploitable path</span></div>
+    h = `<div style="display:flex;gap:6px;margin-top:4px"><span class="chip g">${esc(c.id)}</span><span class="chip g">no exploitable path</span><span class="chip ${s.tier === "proven" ? "g" : "a"}">${s.tier === "proven" ? "proven on the model alone" : "under assumptions"}</span></div>
       <h2>${esc(c.name)}</h2><div class="loc">${esc(s.file)}:${s.line}</div>${chainHtml(c)}
       <h3>Code</h3><div class="step open nodot">${codeBlock(s.context, s.line)}</div>
       <h3>Proof</h3><div style="font-size:12.5px;line-height:1.55">On <b>${s.paths_unsat}</b> path${s.paths_unsat === 1 ? "" : "s"} reaching this point, Z3 proved that

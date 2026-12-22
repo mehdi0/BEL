@@ -103,6 +103,7 @@ class Decl(Stmt):
     name: str = ""
     kind: str = "int"            # int | str | charbuf | intarray
     size: Optional[int] = None   # capacity for charbuf / intarray
+    ctype: str = ""              # C / C++ machine integer type: i8 i16 i32 i64 u8 u16 u32 u64 ("" = unknown)
 
 
 @dataclass
@@ -154,6 +155,7 @@ class Continue(Stmt):
 class Param:
     name: str
     kind: str = "unknown"        # int | str | argv | unknown
+    ctype: str = ""              # C / C++ machine integer type (see Decl)
 
 
 @dataclass
@@ -283,3 +285,56 @@ def dump_module(m: Module) -> str:
             lines.append(f"\n  METHOD {f.name}({ps})")
             lines += dump_stmts(f.body, 2)
     return "\n".join(lines)
+
+
+_C_FIXED = {"size_t": "u64", "ssize_t": "i64", "uintptr_t": "u64", "intptr_t": "i64", "ptrdiff_t": "i64",
+            "off_t": "i64", "uint8_t": "u8", "int8_t": "i8", "uint16_t": "u16", "int16_t": "i16", "uint32_t": "u32",
+            "int32_t": "i32", "uint64_t": "u64", "int64_t": "i64", "bool": "u8", "_Bool": "u8", "u_int": "u32",
+            "uint": "u32", "DWORD": "u32", "BYTE": "u8", "WORD": "u16"}
+
+
+def c_int_type(text) -> str:
+    """Machine integer type of a C / C++ type name (LP64: long is 64 bits): i8 ... u64, or "" if not an integer."""
+    if isinstance(text, (list, tuple)):
+        text = " ".join(text)
+    words = [w for w in str(text).replace("std::", "").split() if w not in ("const", "volatile", "static", "register",
+                                                                             "extern", "inline", "constexpr", "&")]
+    t = " ".join(words)
+    if t in _C_FIXED:
+        return _C_FIXED[t]
+    unsigned = "unsigned" in words
+    rest = [w for w in words if w not in ("signed", "unsigned", "int")]
+    if rest == ["char"]:
+        width = 8
+    elif rest == ["short"]:
+        width = 16
+    elif rest and all(w == "long" for w in rest):
+        width = 64
+    elif not rest and words:
+        width = 32
+    else:
+        return ""
+    return ("u" if unsigned else "i") + str(width)
+
+
+def lower_switch(L, value, groups):
+    """switch -> chain of ifs, with fall-through. `groups` is the list, in source order, of
+    (labels, statements, jumps): labels are case values (None for default), jumps is True when the group ends
+    with break / return / throw / continue. A group that does not jump runs into the next one, so
+    `case 'C': case 'D': body` gives both labels the same code."""
+    eff, nxt = [None] * len(groups), []
+    for i in range(len(groups) - 1, -1, -1):
+        _, stmts, jumps = groups[i]
+        eff[i] = list(stmts) if jumps else list(stmts) + nxt
+        nxt = eff[i]
+    cases, default = [], []
+    for (labels, _, _), code in zip(groups, eff):
+        for cv in labels:
+            if cv is None:
+                default = code
+            else:
+                cases.append((cv, code))
+    out = default
+    for cv, code in reversed(cases):
+        out = [If(L, Compare(L, "==", value, cv), code, out)]
+    return out

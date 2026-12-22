@@ -3,6 +3,8 @@ import json
 import os
 import sys
 
+from .results import RISKY, assumption_kind, site_tier
+
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 
 
@@ -88,8 +90,9 @@ def text_report(R, show_all=False) -> str:
                      f"under the assumptions listed", GREEN))
         for an, (rule, file, line), v in safe[:40]:
             cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
-            asm = sorted(v.get("assumptions", ()))
-            out.append(f"   ok  {an.m.rel(file)}:{line:<5} {cls['id']:<10} "
+            asm = sorted(v.get("assumptions", ()), key=lambda a: (assumption_kind(a) not in RISKY, a))
+            tier = "proven" if site_tier(v) == "proven" else "assumes"
+            out.append(f"   ok  {an.m.rel(file)}:{line:<5} {cls['id']:<10} {tier:<8}"
                        f"{v['unsat']} paths, all UNSAT   {c(an.m.line_text(file, line)[:60], DIM)}")
             for a in asm[:3]:
                 out.append(c(f"         assumes: {a}", DIM))
@@ -99,8 +102,9 @@ def text_report(R, show_all=False) -> str:
             out.append(c(f"   ... {len(safe) - 40} more", DIM))
     und = R.undecided_sites()
     if und:
-        out.append(c(f"UNDECIDED ({len(und)}): no witness, but Z3 hit its time limit on some paths "
-                     f"(neither a proof nor a bug: raise --timeout or lower --bound)", YEL))
+        out.append(c(f"UNDECIDED ({len(und)}): no witness, but Z3 hit its time limit on some paths"
+                     + (", or (--strict) the proof rests on a risky assumption" if R.strict else "")
+                     + " (neither a proof nor a bug)", YEL))
         for an, (rule, file, line), v in und[:40]:
             cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
             out.append(f"   ??  {an.m.rel(file)}:{line:<5} {cls['id']:<10} "
@@ -158,10 +162,12 @@ def json_report(R, show_all=False) -> str:
     for si, (an, (rule, file, line), v) in enumerate(R.site_list):
         if v["sat"]:
             continue
-        out["undecided_sites" if v["unknown"] else "safe_sites"].append({"site": si, "rule": rule, "file": an.m.rel(file), "line": line,
+        strict_und = R.strict and site_tier(v) == "conditional"
+        out["undecided_sites" if v["unknown"] or strict_und else "safe_sites"].append({"site": si, "rule": rule, "file": an.m.rel(file), "line": line,
                                   "code": an.m.line_text(file, line), "paths_unsat": v["unsat"],
                                   "unknown": v["unknown"],
                                   "assumptions": sorted(v.get("assumptions", ())),
+                                  "tier": site_tier(v),
                                   "classification": R.classifier.classify(v["features"], v.get("explicit_cwe"))})
     if getattr(R, "secrets", None) is not None:
         from .secrets_scan import public

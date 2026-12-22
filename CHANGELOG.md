@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.3.1: after an independent review
+
+An independent review of the 1.3.0 engine, and a first run of the OWASP Benchmark, found more ways an UNSAT
+could be wrong. This release closes them; it changes no command-line option except the new `--strict`, and adds
+`bel verify-contracts`.
+
+- **Guaranteed fixpoints.** The taint of the generic loop iteration is a least fixpoint (at most one round per loop
+  variable; a 3-round limit could miss taint moving through several variables), and Houdini runs until it converges
+  (without convergence no invariant is used, never an unchecked one).
+- **Names are not trusted.** A function defined in the analysed project with a sanitizer's name is analysed for
+  what it does.
+- **Machine integers in C / C++.** Types from the parsers, integer promotion and usual arithmetic conversions,
+  modular unsigned arithmetic, `size_t` conversions (`memcpy(buf, src, -1)`), signed / unsigned comparisons,
+  truncating signed division; signed overflow stays a finding. Encoded with modular arithmetic on Z3 integers:
+  the semantics of bit-vectors without mixing theories with string lengths.
+- **Second-order data.** Data read back from files, databases and command output selected with the attacker's
+  input stays tainted with a second-order label: reported apart, never counted as "no exploitable path".
+- **Verdict tiers and `--strict`.** Every assumption has a kind; a point is "proven on the model alone" or
+  "proven under listed assumptions", and `--strict` reports the second kind as undecided.
+- **Contracts verified against the real functions.** `bel verify-contracts` runs the sanitizers in Python,
+  Node.js, PHP, Ruby and Go on 1 500 hostile strings and checks each contract semantically (43 of 43 pass,
+  `specs/verified_contracts.json`). It found two wrong contracts: `basename` can return `..` (new *component*
+  contract) and `escapeshellcmd` leaves paired quotes (its contract is "no active metacharacter").
+- **Paths.** Path builders are modelled exactly (`os.path.join` drops the base for an absolute part), a final `..`
+  is a traversal for folder operations (`rmtree`, `listdir`...), and the path platform is explicit (POSIX by
+  default).
+- **Independent benchmark.** `benchmarks/owasp_benchmark.py` scores BEL on the OWASP Benchmark for Java; the
+  first run exposed path explosion in servlet loops (now merged into the generic loop state), a quadratic
+  variable walk, missing Java weak-crypto, weak-hash and weak-random rules, `charAt` on constants, list
+  `get` / `remove` by index, fully qualified sanitizer names and methods of inner classes.
+- **`switch` fall-through** in C, C++, Java, C#, PHP and JavaScript: `case 'C': case 'D':` shares the code of
+  `'D'`. The old lowering gave the first label an empty body: with a constant selector it produced a false UNSAT
+  "proven on the model alone" (found by the OWASP Benchmark run, now trap T20).
+- **Solver.** The disjunctive split of an undecided forbidden zone is a full disjunctive normal form (up to 64
+  cases).
+
 ## 1.3.0: trustworthy UNSAT
 
 A formal tool earns trust through its "no exploitable path" answers, so this release adds no new checks for

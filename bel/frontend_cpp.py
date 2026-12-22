@@ -430,7 +430,7 @@ class Lower:
         if ptr or ty in ("auto",) or "char" in ty and ptr:
             out.append(ir.Decl(L, full, "str"))
         elif INT_TYPES.match(ty.strip()):
-            out.append(ir.Decl(L, full, "int"))
+            out.append(ir.Decl(L, full, "int", None, ir.c_int_type(ty)))
         if init is not None:
             val = self.expr(init)
             if ty.strip() in ("auto", "const auto") and self.is_str(val):
@@ -535,26 +535,22 @@ class Lower:
                 cond = _f(cond, "value") or (cond.named_children[-1] if cond.named_children else None)
             v = self.expr(cond)
             body = _f(n, "body")
-            cases, default, cur, pending = [], [], None, []
+            groups = []
             for c in body.named_children if body is not None else []:
                 if c.type != "case_statement":
                     continue
                 val = _f(c, "value")
-                stmts = []
-                for s in c.named_children:
-                    if val is not None and s.id == val.id:
-                        continue
+                stmts, jumps = [], False
+                kids = [s for s in c.named_children if not (val is not None and s.id == val.id)]
+                for s in kids:
                     if s.type == "break_statement":
+                        jumps = True
                         break
                     stmts += self.stmt(s)
-                if val is None:
-                    default = stmts
-                else:
-                    cases.append((self.expr(val), stmts))
-            out = default
-            for cv, stmts in reversed(cases):
-                out = [ir.If(L, ir.Compare(L, "==", v, cv), stmts, out)]
-            return out
+                if kids and kids[-1].type in ("return_statement", "throw_statement", "continue_statement"):
+                    jumps = True
+                groups.append(([self.expr(val) if val is not None else None], stmts, jumps))
+            return ir.lower_switch(L, v, groups)
         if t == "break_statement":
             return [ir.Break(L)]
         if t == "continue_statement":
@@ -660,7 +656,7 @@ class Lower:
                 kind = "int"
             else:
                 kind = "unknown"
-            ps.append(ir.Param(name, kind))
+            ps.append(ir.Param(name, kind, ir.c_int_type(ty) if kind == "int" else ""))
         return ps
 
     def function(self, fd, name, cls=None, qual=None):

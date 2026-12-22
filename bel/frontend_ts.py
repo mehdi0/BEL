@@ -449,21 +449,21 @@ class _Lower:
             return body
         if t == "switch_statement":
             val = self.expr(n.child_by_field_name("value"))
-            cases, default = [], []
+            groups = []
             body = n.child_by_field_name("body")
             for c in body.named_children if body is not None else []:
+                if c.type not in ("switch_case", "switch_default"):
+                    continue
+                kids = [x for x in c.named_children[1 if c.type == "switch_case" else 0:] if x.type != "comment"]
                 stmts = []
-                for s in c.named_children[1 if c.type == "switch_case" else 0:]:
+                for s in kids:
                     if s.type != "break_statement":
                         stmts += self.stmt(s)
-                if c.type == "switch_case":
-                    cases.append((self.expr(c.child_by_field_name("value") or c.named_children[0]), stmts))
-                elif c.type == "switch_default":
-                    default = stmts
-            out = default
-            for cv, stmts in reversed(cases):
-                out = [ir.If(L, ir.Compare(L, "==", val, cv), stmts, out)]
-            return out
+                jumps = bool(kids) and kids[-1].type in ("break_statement", "return_statement", "throw_statement",
+                                                         "continue_statement")
+                lab = self.expr(c.child_by_field_name("value") or c.named_children[0]) if c.type == "switch_case" else None
+                groups.append(([lab], stmts, jumps))
+            return ir.lower_switch(L, val, groups)
         if t == "break_statement":
             return [ir.Break(L)]
         if t == "continue_statement":
