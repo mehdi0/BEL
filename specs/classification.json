@@ -220,6 +220,94 @@
       "cwe": 611
     },
     {
+      "name": "LDAP injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "ldap"
+      },
+      "cwe": 90
+    },
+    {
+      "name": "XPath injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "xpath"
+      },
+      "cwe": 643
+    },
+    {
+      "name": "JNDI injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "jndi"
+      },
+      "cwe": 74
+    },
+    {
+      "name": "expression language injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "expression"
+      },
+      "cwe": 917
+    },
+    {
+      "name": "unsafe reflection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "reflection"
+      },
+      "cwe": 470
+    },
+    {
+      "name": "upload of a file the server executes",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "upload"
+      },
+      "cwe": 434
+    },
+    {
+      "name": "mail header injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "mail_header"
+      },
+      "cwe": 93
+    },
+    {
+      "name": "argument injection",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "argument"
+      },
+      "cwe": 88
+    },
+    {
+      "name": "environment variable control",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "environment"
+      },
+      "cwe": 454
+    },
+    {
+      "name": "user input in the system prompt",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "prompt"
+      },
+      "cwe": 1427
+    },
+    {
+      "name": "trust boundary violation",
+      "when": {
+        "property": "dataflow",
+        "sink_kind": "trust_boundary"
+      },
+      "cwe": 501
+    },
+    {
       "name": "injection (generic)",
       "when": {
         "property": "dataflow"
@@ -266,6 +354,30 @@
         "misuse": "debug_mode"
       },
       "cwe": 489
+    },
+    {
+      "name": "cookie without Secure",
+      "when": {
+        "property": "misuse",
+        "misuse": "cookie_not_secure"
+      },
+      "cwe": 614
+    },
+    {
+      "name": "cookie without HttpOnly",
+      "when": {
+        "property": "misuse",
+        "misuse": "cookie_not_httponly"
+      },
+      "cwe": 1004
+    },
+    {
+      "name": "unsafe model loading",
+      "when": {
+        "property": "misuse",
+        "misuse": "unsafe_model"
+      },
+      "cwe": 502
     },
     {
       "name": "weak hash",

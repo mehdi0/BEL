@@ -20,6 +20,7 @@ module.warnings. Indexing uses Index(semantics="js"): out-of-range reads give
 `undefined` in JavaScript, so they are not memory errors.
 """
 import os
+import re
 
 from . import ir
 
@@ -87,14 +88,27 @@ class _Lower:
         return None
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         try:
             return self._expr(n)
         except UnsupportedTs as e:
             self._warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def _args(self, argnode):
         args, kwargs = [], {}
@@ -161,8 +175,6 @@ class _Lower:
                  "satisfies_expression", "type_assertion", "spread_element"):
             kids = [c for c in n.named_children if not c.type.endswith("type") and c.type != "type_arguments"]
             return self.expr(kids[0]) if kids else ir.Const(L, None)
-        if t == "sequence_expression":
-            return self.expr(n.named_children[-1])
         if t == "member_expression":
             d = self.dotted(n)
             if d is not None:
@@ -220,7 +232,12 @@ class _Lower:
                 return ir.Call(L, "Number", [self.expr(arg)])
             return ir.Call(L, f"__op__{op}", [self.expr(arg)])
         if t == "update_expression":
-            return ir.Call(L, "__opaque__", [])
+            tgt = self._target(n.child_by_field_name("argument"))
+            return ir.step_expr(L, tgt, "+" if "++" in _t(n) else "-", _t(n)[:2] in ("++", "--")) if tgt is not None \
+                else ir.Call(L, "__opaque__", [])
+        if t == "sequence_expression":
+            kids = n.named_children
+            return ir.Do(L, [s for x in kids[:-1] for s in self._stmt_expr(x, L)], self.expr(kids[-1]))
         if t == "ternary_expression":
             return ir.CondExpr(L, self.expr(n.child_by_field_name("condition")),
                                self.expr(n.child_by_field_name("consequence")),
@@ -240,21 +257,26 @@ class _Lower:
         if t == "array":
             return ir.ListLit(L, [self.expr(c) for c in n.named_children if c.type != "comment"])
         if t == "object":
-            vals = []
+            vals, keys = [], []
             for p in n.named_children:
                 if p.type == "pair":
-                    v = p.child_by_field_name("value")
+                    v, k = p.child_by_field_name("value"), p.child_by_field_name("key")
                     if v is not None and v.type not in FUNC_NODES:
                         vals.append(self.expr(v))
+                        keys.append("s:" + (self._string(k) if k.type == "string" else _t(k))
+                                    if k is not None and k.type in ("string", "property_identifier", "number") else None)
                 elif p.type in ("shorthand_property_identifier", "spread_element"):
                     vals.append(self.expr(p) if p.type == "spread_element" else ir.Name(_line(p), _t(p)))
-            return ir.Call(L, "__obj__", vals)
+                    keys.append(None if p.type == "spread_element" else "s:" + _t(p))
+            obj = ir.Call(L, "__obj__", vals)
+            obj.keys = keys
+            return obj
         if t in FUNC_NODES:
-            return ir.Name(L, f"__fnref__:<anon>@{self.rel}:{L}")      # the function registered by parse_ts_into
+            return ir.Name(L, f"__fnref__:<anon>@{self.rel}:{L}.{n.start_point[1]}")      # the function registered by parse_ts_into
         if t in ("class", "class_expression"):
             return ir.Call(L, "__fn__", [])
-        if t == "assignment_expression":
-            return self.expr(n.child_by_field_name("right"))
+        if t in ("assignment_expression", "augmented_assignment_expression"):
+            return ir.as_expr(L, self._stmt_expr(n, L), self.expr(n.child_by_field_name("right")))
         if t.startswith("jsx_"):
             return ir.Call(L, "__jsx__", [])
         raise UnsupportedTs(t)
@@ -284,7 +306,7 @@ class _Lower:
             return self._stmt(n)
         except UnsupportedTs as e:
             self._warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -443,10 +465,14 @@ class _Lower:
             return [ir.Raise(L)]
         if t == "try_statement":
             body = self.block(n.child_by_field_name("body"))
-            fin = n.child_by_field_name("finalizer")
-            if fin is not None:
-                body += self.block(fin.named_children[-1] if fin.named_children else None)
-            return body
+            fin, h = n.child_by_field_name("finalizer"), n.child_by_field_name("handler")
+            hs = []
+            if h is not None:
+                p = h.child_by_field_name("parameter")
+                hs = [(_t(p) if p is not None and p.type == "identifier" else None,
+                       self.block(h.child_by_field_name("body")))]
+            return ir.lower_try(L, body, hs, self.block(fin.named_children[-1]) if fin is not None and
+                                fin.named_children else [])
         if t == "switch_statement":
             val = self.expr(n.child_by_field_name("value"))
             groups = []
@@ -514,9 +540,11 @@ class _Lower:
             if pat.type == "this":
                 continue
             if pat.type == "rest_pattern" and pat.named_children:
-                pat = pat.named_children[0]
+                pat, more = pat.named_children[0], True
+            else:
+                more = False
             if pat.type == "identifier":
-                ps.append(ir.Param(_t(pat), "unknown"))
+                ps.append(ir.Param(_t(pat), "unknown", rest=more))
             else:
                 name = f"__arg{i}"
                 ps.append(ir.Param(name, "unknown"))
@@ -526,7 +554,7 @@ class _Lower:
     def function(self, node, name, cls=None, decorators=(), qual=None, param_kind=None):
         ps, pre = self.params(node)
         if param_kind:
-            ps = [ir.Param(p.name, param_kind) for p in ps]
+            ps = [ir.Param(p.name, param_kind, rest=p.rest) for p in ps]
         body = node.child_by_field_name("body")
         if body is None:
             stmts = []
@@ -543,6 +571,37 @@ def _unescape(s):
 
 
 # ---------------------------------------------------------------------- program
+def _tool_info(low, call):
+    """(label, handler node) if `call` registers a tool that an AI agent can call: server.tool("x", schema, fn),
+    server.registerTool("x", {...}, fn), setRequestHandler(CallToolRequestSchema, fn), tool({execute: fn})."""
+    fn, args = call.child_by_field_name("function"), call.child_by_field_name("arguments")
+    if fn is None or args is None or not args.named_children:
+        return None
+    kids = [a for a in args.named_children if a.type != "comment"]
+    name = _t(fn.child_by_field_name("property")) if fn.type == "member_expression" else _t(fn)
+    if not kids:
+        return None
+    if name == "setRequestHandler" and len(kids) >= 2 and re.match(r"(CallTool|ReadResource|GetPrompt)", _t(kids[0])):
+        return f"TOOL {_t(kids[0]).replace('RequestSchema', '')}", kids[-1]
+    if name in ("tool", "registerTool", "registerResource", "registerPrompt", "resource", "prompt") \
+            and fn.type == "member_expression" and kids[0].type in ("string", "template_string") and len(kids) >= 2 \
+            and (kids[-1].type in FUNC_NODES or kids[-1].type in ("identifier", "member_expression")):
+        return f"TOOL {_t(kids[0]).strip(chr(39) + chr(34) + '`')}", kids[-1]
+    if name in ("tool", "createTool", "addTool") and kids[-1].type == "object":
+        title, h, schema = "", None, False
+        for p in kids[-1].named_children:
+            key = _t(p.child_by_field_name("key")).strip("'\"") if p.type == "pair" else \
+                _t(p.child_by_field_name("name")) if p.type == "method_definition" else ""
+            schema = schema or key in ("parameters", "inputSchema", "description", "schema")
+            if key == "name":
+                title = _t(p.child_by_field_name("value")).strip("'\"")
+            if key in ("execute", "handler", "run"):
+                h = p.child_by_field_name("value") if p.type == "pair" else p
+        if h is not None and schema:
+            return f"TOOL {title or name}", h
+    return None
+
+
 def _route_info(low, call):
     """(verb, path, middleware names) if `call` is router.<verb>("/path", ..., handler)."""
     fn = call.child_by_field_name("function")
@@ -603,9 +662,13 @@ def parse_ts_into(mod: ir.Module, path: str, root: str = "") -> None:
     low = _Lower(mod, path)
     rel = os.path.relpath(path, root) if root else os.path.basename(path)
     low.rel = rel
-    named_routes = []
+    named_routes, tool_routes = [], []
 
-    def add_function(fn):
+    def add_function(fn, anon=False, node=None):
+        p = node.parent if node is not None else None
+        while p is not None and p.type not in FUNC_NODES and p.type not in ("function_declaration", "method_definition"):
+            p = p.parent
+        fn.nested = anon or p is not None            # it sees the variables of the function around it
         key = fn.name
         if key in mod.functions:
             key = f"{fn.name}@{rel}:{fn.line}"
@@ -658,17 +721,30 @@ def parse_ts_into(mod: ir.Module, path: str, root: str = "") -> None:
             return
         if t in ("function_declaration", "generator_function_declaration"):
             nm = n.child_by_field_name("name")
-            add_function(low.function(n, _t(nm) if nm is not None else f"<anon>@{_line(n)}"))
+            add_function(low.function(n, _t(nm) if nm is not None else f"<anon>@{_line(n)}"), node=n)
             visit_children_only(n, cls)
             return
         if t == "variable_declarator":
             v = n.child_by_field_name("value")
             nm = n.child_by_field_name("name")
             if v is not None and v.type in FUNC_NODES and nm is not None and nm.type == "identifier":
-                add_function(low.function(v, _t(nm)))
+                add_function(low.function(v, _t(nm)), node=n)
                 visit_children_only(v, cls)
                 return
         if t == "call_expression":
+            tool = _tool_info(low, n)
+            if tool is not None:
+                label, h = tool
+                if h.type in FUNC_NODES:
+                    add_function(low.function(h, label, None, ["route:TOOL"], label))
+                    for a in n.child_by_field_name("arguments").named_children:
+                        if a.id == h.id:
+                            visit_children_only(a, cls)
+                        elif h.parent.id != a.id and not (a.type == "object" and h.start_byte >= a.start_byte
+                                                          and h.end_byte <= a.end_byte):
+                            visit(a, cls)
+                    return
+                tool_routes.append((low.dotted(h) or "", label))
             info = _route_info(low, n)
             if info is not None:
                 verb, rpath, mws, obj = info
@@ -690,7 +766,7 @@ def parse_ts_into(mod: ir.Module, path: str, root: str = "") -> None:
                 if last.type in ("identifier", "member_expression"):
                     named_routes.append((low.dotted(last) or "", decos, label))
         if t in ("arrow_function", "function_expression", "function", "generator_function"):
-            add_function(low.function(n, f"<anon>@{rel}:{_line(n)}"))
+            add_function(low.function(n, f"<anon>@{rel}:{_line(n)}.{n.start_point[1]}"), True)
         if t == "method_definition":
             nm = n.child_by_field_name("name")
             add_function(low.function(n, _t(nm) if nm is not None else f"<anon>@{_line(n)}"))
@@ -773,6 +849,11 @@ def parse_ts_into(mod: ir.Module, path: str, root: str = "") -> None:
                 except ValueError:
                     pass
     visit(tree.root_node)
+    for hname, label in tool_routes:
+        last = hname.split(".")[-1]
+        for f in [f for f in mod.functions.values() if f.name == last and f.file == path][:1]:
+            f.decorators = list(dict.fromkeys(f.decorators + ["route:TOOL"]))
+            f.qualname = f"{label} -> {f.name}"
     for hname, decos, label in named_routes:
         last = hname.split(".")[-1]
         cands = [f for f in mod.functions.values() if f.name == last and f.file == path] or \

@@ -44,6 +44,8 @@ class _Lower:
         self.tmp = 0
         self.w = warnings
         self.path = path
+        self.mod, self.scope, self.outer = None, [], set()
+        self.hoist = []            # assignments made inside expressions (walrus), emitted before the statement
 
     def _warn(self, n, what):
         self.w.append((self.path, getattr(n, "lineno", 0), what))
@@ -52,12 +54,23 @@ class _Lower:
         return ir.Call(getattr(n, "lineno", 0), "__opaque__", list(args))
 
     # ------------------------------------------------------------ expressions
+    def _sub_exprs(self, n):
+        out = []
+        for c in ast.iter_child_nodes(n):
+            if isinstance(c, ast.expr):
+                try:
+                    out.append(self.expr(c))
+                except Exception:
+                    pass
+        return out
+
     def expr(self, n):
         try:
             return self._expr(n)
         except UnsupportedPy as e:
             self._warn(n, f"unsupported expression: {e}")
-            return self._opaque(n)
+            # keep the sub-expressions: their taint and the sinks inside them still reach the engine
+            return ir.Call(getattr(n, "lineno", 0), "__unknown__", self._sub_exprs(n))
 
     def _expr(self, n):
         L = getattr(n, "lineno", 0)
@@ -112,7 +125,9 @@ class _Lower:
                 # "...{}...".format(x): the constant concatenated with the arguments
                 return ir.StrConcat(L, [ir.Const(L, n.func.value.value)] +
                                     [ir.Call(L, "str", [a]) for a in args + list(kw.values())])
-            if isinstance(n.func, ast.Attribute) and _has_call(n.func.value):
+            if isinstance(n.func, ast.Attribute) and (_has_call(n.func.value) or isinstance(n.func.value, (
+                    ast.Dict, ast.List, ast.Tuple, ast.Set, ast.JoinedStr, ast.BinOp, ast.IfExp, ast.BoolOp, ast.Constant,
+                    ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))):
                 return ir.Call(L, "__method__." + n.func.attr, [self.expr(n.func.value)] + args, kw)
             try:
                 fname = _dotted(n.func)
@@ -133,44 +148,135 @@ class _Lower:
             return ir.CondExpr(L, self.expr(n.test), self.expr(n.body), self.expr(n.orelse))
         if isinstance(n, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
             # comprehensions: opaque value inheriting the taint of the source sequence
-            return self._opaque(n, [self.expr(g.iter) for g in n.generators])
+            parts = [n.key, n.value] if isinstance(n, ast.DictComp) else [n.elt]
+            named = [w.target.id for p in parts + [c for g in n.generators for c in g.ifs] for w in ast.walk(p)
+                     if isinstance(w, ast.NamedExpr)]
+            if named:                                 # [last := x for x in xs]: last holds an element of xs
+                src = ir.Call(L, "__opaque__", [self.expr(g.iter) for g in n.generators])
+                return ir.Do(L, [ir.Assign(L, ir.Name(L, x), src) for x in named], src)
+            return self._opaque(n, [self.expr(g.iter) for g in n.generators] + [self.expr(p) for p in parts])
         if isinstance(n, ast.Dict):
             # dict literal: an object whose values keep their own identity (NoSQL operator injection)
-            return ir.Call(L, "__obj__", [self.expr(v) for v in n.values if v is not None])
+            # an attacker can also choose a key; `keys` lets the engine read constant keys exactly
+            c = ir.Call(L, "__obj__", [self.expr(v) for v in n.values] +
+                        [self.expr(k) for k in n.keys if k is not None and not isinstance(k, ast.Constant)])
+            c.keys = [("s:" + k.value if isinstance(k.value, str) else f"i:{k.value}")
+                      if isinstance(k, ast.Constant) and type(k.value) in (str, int) else None for k in n.keys]
+            return c
         if isinstance(n, (ast.Await, ast.Yield, ast.YieldFrom)):
             return self.expr(n.value) if n.value is not None else ir.Const(L, None)
         if isinstance(n, ast.NamedExpr):
-            return self.expr(n.value)
+            # (name := value): the assignment happens before the statement that contains it
+            return ir.as_expr(L, [ir.Assign(L, ir.Name(L, n.target.id), self.expr(n.value))])
         if isinstance(n, ast.Lambda):
-            return self._opaque(n)
+            return ir.Name(L, "__fnref__:" + self.nested(n)) if self.mod is not None else self._opaque(n)
         raise UnsupportedPy(type(n).__name__)
 
     # ------------------------------------------------------------ statements
     def stmts(self, body) -> list:
         out = []
         for s in body:
+            saved, self.hoist = self.hoist, []
             try:
-                out += self.stmt(s)
+                lowered = self.stmt(s)
             except UnsupportedPy as e:
                 self._warn(s, f"unsupported statement: {e}")
+                lowered = self._unsupported_stmt(s)
+            pre, self.hoist = self.hoist, saved
+            if pre and lowered and isinstance(lowered[-1], ir.While):
+                # a walrus in a loop condition runs again before every test
+                lowered[-1].body = list(lowered[-1].body) + [ir.Assign(a.line, a.target, a.value) for a in pre]
+            out += pre + lowered
+        return out
+
+    def _unsupported_stmt(self, s):
+        """A statement BEL cannot lower: evaluate its sub-expressions (sinks inside are still checked) and give
+        every name it assigns a value of unknown provenance, instead of silently keeping the old value."""
+        L = getattr(s, "lineno", 0)
+        ops = []
+        for c in ast.walk(s):
+            if isinstance(c, ast.Call):
+                try:
+                    ops.append(self.expr(c))
+                except Exception:
+                    pass
+        out = [ir.ExprStmt(L, ir.Call(L, "__unknown_stmt__", ops))]
+        for name in sorted({c.id for c in ast.walk(s) if isinstance(c, ast.Name) and isinstance(c.ctx, ast.Store)}):
+            out.append(ir.Assign(L, ir.Name(L, name), ir.Call(L, "__unknown__", [])))
+        return out
+
+    def _unpack(self, t, val, L):
+        """a, (b, c), *d = val"""
+        out, star = [], False
+        for i, el in enumerate(t.elts):
+            if isinstance(el, ast.Starred):
+                el, star = el.value, True
+            src = ir.Call(L, "__opaque__", [val]) if star else ir.Index(L, val, ir.Const(L, i), "python_unpack")
+            if isinstance(el, (ast.Tuple, ast.List)):
+                self.tmp += 1
+                nm = ir.Name(L, f"__rhs{self.tmp}")
+                out += [ir.Assign(L, nm, src)] + self._unpack(el, nm, L)
+            else:
+                out.append(ir.Assign(L, self.expr(el), src))
+        return out
+
+    def _match(self, n):
+        """match / case (Python 3.10) -> chain of ifs; patterns other than values, | and captures are unknown
+        conditions, so every branch is explored."""
+        L = n.lineno
+        subj = self.expr(n.subject)
+
+        def cond(p):
+            if isinstance(p, ast.MatchValue):
+                return ir.Compare(L, "==", subj, self.expr(p.value)), []
+            if isinstance(p, ast.MatchSingleton):
+                return ir.Compare(L, "==", subj, ir.Const(L, p.value)), []
+            if isinstance(p, ast.MatchAs) and p.pattern is None:
+                binds = [ir.Assign(L, ir.Name(L, p.name), subj)] if p.name else []
+                return ir.Const(L, True), binds
+            if isinstance(p, ast.MatchAs):
+                c, b = cond(p.pattern)
+                return c, b + ([ir.Assign(L, ir.Name(L, p.name), subj)] if p.name else [])
+            if isinstance(p, ast.MatchOr):
+                parts = [cond(x) for x in p.patterns]
+                return ir.BoolOp(L, "or", [c for c, _ in parts]), [a for _, b in parts for a in b]
+            names = sorted({c.name for c in ast.walk(p) if isinstance(c, ast.MatchAs) and c.name} |
+                           {c.rest for c in ast.walk(p) if isinstance(c, ast.MatchMapping) and c.rest} |
+                           {c.name for c in ast.walk(p) if isinstance(c, ast.MatchStar) and c.name})
+            # sequence / mapping / class patterns: captured names take parts of the subject (same taint)
+            return ir.Call(L, "__opaque__", []), [ir.Assign(L, ir.Name(L, x), ir.Call(L, "__unknown__", [subj]))
+                                                  for x in names]
+
+        out = []
+        for case in reversed(n.cases):
+            c, binds = cond(case.pattern)
+            body = binds + self.stmts(case.body)
+            if case.guard is not None:
+                body = binds + [ir.If(L, self.expr(case.guard), self.stmts(case.body), out)]
+            out = [ir.If(L, c, body, out)]
         return out
 
     def stmt(self, n) -> list:
         L = getattr(n, "lineno", 0)
+        if type(n).__name__ == "Match":
+            return self._match(n)
         if isinstance(n, ast.Expr):
+            if isinstance(n.value, (ast.Yield, ast.YieldFrom)) and n.value.value is not None:
+                y = ir.Name(L, "__yielded__")
+                return [ir.Assign(L, y, ir.Call(L, "__opaque__", [y, self.expr(n.value.value)]))]
             if isinstance(n.value, ast.Constant):     # docstring
                 return []
             return [ir.ExprStmt(L, self.expr(n.value))]
         if isinstance(n, ast.Assign):
             val = self.expr(n.value)
             out = []
+            if any(isinstance(t, (ast.Tuple, ast.List)) for t in n.targets) and not isinstance(val, ir.Name):
+                self.tmp += 1                          # a, b = b, a: the right side is read before any assignment
+                out.append(ir.Assign(L, ir.Name(L, f"__rhs{self.tmp}"), val))
+                val = ir.Name(L, f"__rhs{self.tmp}")
             for t in n.targets:
                 if isinstance(t, (ast.Tuple, ast.List)):
-                    for i, el in enumerate(t.elts):
-                        if isinstance(el, ast.Starred):
-                            el = el.value
-                        out.append(ir.Assign(L, self.expr(el),
-                                             ir.Index(L, val, ir.Const(L, i), "python_unpack")))
+                    out += self._unpack(t, val, L)
                 else:
                     out.append(ir.Assign(L, self.expr(t), val))
             return out
@@ -202,6 +308,7 @@ class _Lower:
             return [ir.Assign(L, idx, ir.Const(L, 0)),
                     ir.While(L, ir.Compare(L, "<", idx, ir.Call(L, "len", [seq])),
                              [ir.Assign(L, tgt, ir.Index(L, seq, idx, "python_iter"))] +
+                             (self._unpack(n.target, tgt, L) if isinstance(n.target, (ast.Tuple, ast.List)) else []) +
                              self.stmts(n.body) +
                              [ir.Assign(L, idx, ir.BinOp(L, "+", idx, ir.Const(L, 1)))])]
         if isinstance(n, ast.Return):
@@ -211,13 +318,21 @@ class _Lower:
         if isinstance(n, ast.Assert):
             return [ir.If(L, ir.UnOp(L, "not", self.expr(n.test)), [ir.Raise(L)], [])]
         if isinstance(n, ast.Try) or type(n).__name__ == "TryStar":
-            return self.stmts(n.body) + self.stmts(n.orelse) + self.stmts(n.finalbody)
+            return ir.lower_try(L, self.stmts(n.body) + self.stmts(n.orelse),
+                                [(h.name, self.stmts(h.body)) for h in n.handlers], self.stmts(n.finalbody))
         if isinstance(n, (ast.With, ast.AsyncWith)):
             out = []
             for item in n.items:
                 ctx = self.expr(item.context_expr)
-                if item.optional_vars is not None and isinstance(item.optional_vars, (ast.Name, ast.Attribute)):
-                    out.append(ir.Assign(L, self.expr(item.optional_vars), ctx))
+                ov = item.optional_vars
+                if ov is not None and isinstance(ov, (ast.Name, ast.Attribute)):
+                    out.append(ir.Assign(L, self.expr(ov), ctx))
+                elif ov is not None and isinstance(ov, (ast.Tuple, ast.List)):
+                    # with f() as (a, b): each name takes a part of the context value (same taint)
+                    out.append(ir.ExprStmt(L, ctx))
+                    for i, el in enumerate(ov.elts):
+                        if isinstance(el, (ast.Name, ast.Attribute)):
+                            out.append(ir.Assign(L, self.expr(el), ir.Index(L, ctx, ir.Const(L, i), "python")))
                 else:
                     out.append(ir.ExprStmt(L, ctx))
             return out + self.stmts(n.body)
@@ -225,13 +340,34 @@ class _Lower:
             return [ir.Break(L)]
         if isinstance(n, ast.Continue):
             return [ir.Continue(L)]
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and self.mod is not None:
+            return [ir.Assign(L, ir.Name(L, n.name), ir.Name(L, "__fnref__:" + self.nested(n)))]
         if isinstance(n, (ast.Pass, ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal,
                           ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Delete)):
             return []
         raise UnsupportedPy(type(n).__name__)
 
+    def nested(self, fd) -> str:
+        """A function (or lambda) defined inside another one: a function of its own, that sees the outer variables."""
+        self.tmp += 1
+        outer = self.scope[-1] if self.scope else ""
+        name = getattr(fd, "name", "<lambda>")
+        key = f"{outer}.<locals>.{name}@{fd.lineno}.{self.tmp}"
+        if isinstance(fd, ast.Lambda):
+            a = fd.args
+            fn = ir.Function(name, [ir.Param(x.arg, "unknown") for x in a.posonlyargs + a.args + a.kwonlyargs],
+                             [ir.Return(fd.lineno, self.expr(fd.body))], fd.lineno, None, file=self.path, qualname=key)
+        else:
+            fn = self.function(fd, None, outer)
+        fn.nested = True
+        self.mod.functions[key] = fn
+        return key
+
     def function(self, fd, cls=None, modname="") -> ir.Function:
-        params = [ir.Param(a.arg, "unknown") for a in fd.args.posonlyargs + fd.args.args + fd.args.kwonlyargs]
+        params = [ir.Param(a.arg, "unknown") for a in fd.args.posonlyargs + fd.args.args]
+        if fd.args.vararg is not None:
+            params.append(ir.Param(fd.args.vararg.arg, "unknown", rest=True))
+        params += [ir.Param(a.arg, "unknown") for a in fd.args.kwonlyargs]
         if cls and params and params[0].name in ("self", "cls"):
             params = params[1:]
         decos = []
@@ -242,18 +378,38 @@ class _Lower:
             except UnsupportedPy:
                 pass
         q = ".".join(x for x in (modname, cls, fd.name) if x)
-        f = ir.Function(fd.name, params, self.stmts(fd.body), fd.lineno, cls,
+        self.scope.append(q)
+        saved, self.outer = self.outer, {x for s in _own_nodes(fd) if isinstance(s, (ast.Global, ast.Nonlocal))
+                                         for x in s.names}
+        gen = any(isinstance(s, (ast.Yield, ast.YieldFrom)) for s in _own_nodes(fd))
+        body = self.stmts(fd.body)
+        if gen:                                      # a generator returns the sequence of what it yields
+            body = [ir.Assign(fd.lineno, ir.Name(fd.lineno, "__yielded__"), ir.ListLit(fd.lineno, []))] + body + \
+                   [ir.Return(fd.lineno, ir.Name(fd.lineno, "__yielded__"))]
+        f = ir.Function(fd.name, params, body, fd.lineno, cls,
                         file=self.path, decorators=decos, qualname=q)
         f.http_routes = _http_routes(fd)
+        f.outer_writes, self.outer = self.outer, saved
+        self.scope.pop()
         return f
+
+
+def _own_nodes(fd):
+    """Nodes of a function body, without the functions defined inside it."""
+    todo = list(fd.body)
+    while todo:
+        x = todo.pop()
+        yield x
+        if not isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            todo.extend(ast.iter_child_nodes(x))
 
 
 _VERBS = {"get": "GET", "post": "POST", "put": "PUT", "delete": "DELETE", "patch": "PATCH"}
 
 
 def _http_routes(fd):
-    """Metodo e path dai decoratori stile Flask / FastAPI: @app.route("/x", methods=["POST"]), @app.get("/x").
-    Servono solo a costruire il template di richiesta del finding, non toccano l'analisi."""
+    """Method and path from Flask / FastAPI decorators: @app.route("/x", methods=["POST"]), @app.get("/x").
+    Used only to build the request template of a finding: the analysis does not depend on it."""
     out = []
     for d in fd.decorator_list:
         if not isinstance(d, ast.Call) or not d.args or not isinstance(d.args[0], ast.Constant) or not isinstance(d.args[0].value, str):
@@ -262,7 +418,7 @@ def _http_routes(fd):
         path = d.args[0].value
         if not path.startswith("/"):
             continue
-        # <int:id> (Flask) e {id} (FastAPI) diventano {id}
+        # <int:id> (Flask) and {id} (FastAPI) become {id}
         path = __import__("re").sub(r"<(?:[^:>]+:)?([^>]+)>", r"{\1}", path)
         if attr in _VERBS:
             out.append((_VERBS[attr], path))
@@ -291,12 +447,15 @@ def parse_py_into(mod: ir.Module, path: str, root: str = "") -> None:
     tree = ast.parse(src, filename=path)
     mod.files[path] = src.splitlines()
     low = _Lower(mod.warnings, path)
+    low.mod = mod
+    written = {x for n in ast.walk(tree) if isinstance(n, ast.Global) for x in n.names}
+    mod.global_writes[path] = written
     mname = _modname(path, root)
     consts = mod.constants.setdefault(path, {})
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
                 and isinstance(node.value, ast.Constant) and isinstance(node.value.value, (str, int)) \
-                and not isinstance(node.value.value, bool):
+                and not isinstance(node.value.value, bool) and node.targets[0].id not in written:
             consts[node.targets[0].id] = node.value.value
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):

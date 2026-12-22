@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-21",
+  "generated": "2026-12-22",
   "corpus": 1500,
   "runtimes": {
     "python": true,
@@ -72,17 +72,26 @@
     "typescript:escape:sql": {
       "contract": "literal",
       "cases": 1500,
-      "adds_only_escapes": true
+      "adds_only_escapes": true,
+      "dialects": [
+        "mysql"
+      ]
     },
     "typescript:SqlString.escape:sql": {
       "contract": "literal",
       "cases": 1500,
-      "adds_only_escapes": true
+      "adds_only_escapes": true,
+      "dialects": [
+        "mysql"
+      ]
     },
     "typescript:mysql.escape:sql": {
       "contract": "literal",
       "cases": 1500,
-      "adds_only_escapes": true
+      "adds_only_escapes": true,
+      "dialects": [
+        "mysql"
+      ]
     },
     "typescript:shellQuote.quote:shell": {
       "contract": "literal",
@@ -127,7 +136,31 @@
     "php:addslashes:sql": {
       "contract": "escape",
       "cases": 1500,
-      "adds_only_escapes": true
+      "adds_only_escapes": true,
+      "dialects": [
+        "mysql"
+      ]
+    },
+    "php:pg_escape_string:sql": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true,
+      "dialects": [
+        "mssql",
+        "mysql",
+        "postgres",
+        "sqlite"
+      ]
+    },
+    "php:SQLite3.escapeString:sql": {
+      "contract": "escape",
+      "cases": 1500,
+      "adds_only_escapes": true,
+      "dialects": [
+        "mssql",
+        "postgres",
+        "sqlite"
+      ]
     },
     "php:escapeshellarg:shell": {
       "contract": "literal",

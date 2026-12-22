@@ -92,6 +92,62 @@ class CondExpr(Expr):            # a if c else b  /  c ? a : b
     b: Expr = None
 
 
+@dataclass
+class Do(Expr):                  # statements inside an expression: (x = f()), i++; then the value
+    body: list = field(default_factory=list)
+    value: Expr = None
+
+
+_NTMP = [0]
+
+
+def _tmp(line):
+    _NTMP[0] += 1
+    return Name(line, f"__val{_NTMP[0]}")
+
+
+def as_expr(line, stmts, fallback=None):
+    """The value of an assignment used inside an expression, given the statements it lowers to."""
+    i = next((k for k, s in enumerate(stmts) if isinstance(s, Assign)), None)
+    if i is None:
+        return Do(line, list(stmts), fallback) if stmts and fallback is not None else fallback or Call(line, "__opaque__", [])
+    a = stmts[-1] if isinstance(stmts[-1], Assign) and isinstance(stmts[-1].target, Name) and len(stmts) > 1 \
+        and stmts[-1].value is stmts[i].target else stmts[i]
+    if isinstance(a.target, Name):
+        return Do(line, list(stmts), a.target)
+    t = _tmp(line)
+    return Do(line, [Assign(line, t, a.value), Assign(line, a.target, t)] + [s for s in stmts if s is not a], t)
+
+
+def step_expr(line, target, op, prefix):
+    """++i / i++ / --i / i-- inside an expression."""
+    inc = Assign(line, target, BinOp(line, op, target, Const(line, 1)))
+    if prefix and isinstance(target, Name):
+        return Do(line, [inc], target)
+    t = _tmp(line)
+    if prefix:
+        return Do(line, [Assign(line, t, inc.value), Assign(line, target, t)], t)
+    return Do(line, [Assign(line, t, target), inc], t)
+
+
+def walk(x):
+    """Every IR node below x (a node, a list or a dict)."""
+    if isinstance(x, (list, tuple)):
+        for y in x:
+            yield from walk(y)
+    elif isinstance(x, dict):
+        for y in x.values():
+            yield from walk(y)
+    elif hasattr(x, "__dataclass_fields__"):
+        yield x
+        for k in x.__dataclass_fields__:
+            yield from walk(getattr(x, k))
+
+
+def has_do(x):
+    return any(isinstance(n, Do) for n in walk(x))
+
+
 # --------------------------------------------------------------- Statements
 @dataclass
 class Stmt:
@@ -156,6 +212,8 @@ class Param:
     name: str
     kind: str = "unknown"        # int | str | argv | unknown
     ctype: str = ""              # C / C++ machine integer type (see Decl)
+    rest: bool = False           # takes all the remaining arguments (...a, *args)
+    byref: bool = False          # the function assigns the caller's variable (PHP &$x, C# out, C++ T&, C *p = v)
 
 
 @dataclass
@@ -168,6 +226,35 @@ class Function:
     file: str = ""               # source file
     decorators: list = field(default_factory=list)
     qualname: str = ""           # qualified name (module.Class.method)
+    nested: bool = False         # defined inside another function: it sees that function's variables
+    outer_writes: set = field(default_factory=set)   # outer or global variables it assigns
+    static: bool = False         # Java / C# static method: called through its class, not through any object
+    overloads: list = field(default_factory=list)    # methods of the same class with the same name
+
+
+def add_method(methods, name, fn):
+    """Adds a method; an overload keeps its own entry, and the first one lists them all."""
+    first = methods.get(name)
+    if first is None:
+        methods[name] = fn
+        return
+    first.overloads.append(fn)
+    methods[f"{name}~{len(first.overloads) + 1}"] = fn
+
+
+def pick_overload(fn, kinds):
+    """The overload that fits the kinds of the arguments best: same number of parameters, then same kinds."""
+    if fn is None or not fn.overloads:
+        return fn
+
+    def score(g):
+        ps = [p for p in g.params if not p.name.startswith("__")]
+        s = 0 if len(ps) == len(kinds) else 2 if ps and ps[-1].rest and len(kinds) >= len(ps) - 1 else 10
+        for p, k in zip(ps, kinds):
+            if p.kind in ("str", "int") and k in ("str", "int", "bool", "list") and k != p.kind:
+                s += 1
+        return s
+    return min([fn, *fn.overloads], key=score)
 
 
 @dataclass
@@ -181,6 +268,7 @@ class Module:
     warnings: list = field(default_factory=list)      # unsupported constructs
     root: str = ""                                    # base folder (for relative paths)
     constants: dict = field(default_factory=dict)     # file -> {name: literal value} (module-level constants)
+    global_writes: dict = field(default_factory=dict)  # file -> global variables that functions assign
 
     @property
     def source_lines(self):
@@ -237,6 +325,10 @@ def fmt(e) -> str:
         return " ++ ".join(fmt(p) for p in e.parts)
     if isinstance(e, CondExpr):
         return f"({fmt(e.a)} if {fmt(e.test)} else {fmt(e.b)})"
+    if isinstance(e, Do):
+        if len(e.body) == 1 and isinstance(e.body[0], Assign) and e.value is e.body[0].target:
+            return f"({fmt(e.value)} := {fmt(e.body[0].value)})"
+        return "{" + "; ".join(x.split("  ", 1)[-1].strip() for x in dump_stmts(e.body)) + f"; {fmt(e.value)}" + "}"
     return type(e).__name__
 
 
@@ -293,8 +385,13 @@ _C_FIXED = {"size_t": "u64", "ssize_t": "i64", "uintptr_t": "u64", "intptr_t": "
             "uint": "u32", "DWORD": "u32", "BYTE": "u8", "WORD": "u16"}
 
 
+# C data model: "lp64" (Linux, macOS: long is 64 bits) or "llp64" (Windows: long is 32 bits, long long 64).
+# Set from the spec ("data_model", or "path_platform": "windows") before the front ends run.
+DATA_MODEL = "lp64"
+
+
 def c_int_type(text) -> str:
-    """Machine integer type of a C / C++ type name (LP64: long is 64 bits): i8 ... u64, or "" if not an integer."""
+    """Machine integer type of a C / C++ type name under DATA_MODEL: i8 ... u64, or "" if not an integer."""
     if isinstance(text, (list, tuple)):
         text = " ".join(text)
     words = [w for w in str(text).replace("std::", "").split() if w not in ("const", "volatile", "static", "register",
@@ -309,7 +406,7 @@ def c_int_type(text) -> str:
     elif rest == ["short"]:
         width = 16
     elif rest and all(w == "long" for w in rest):
-        width = 64
+        width = 32 if DATA_MODEL == "llp64" and len(rest) == 1 else 64
     elif not rest and words:
         width = 32
     else:
@@ -338,3 +435,54 @@ def lower_switch(L, value, groups):
     for cv, code in reversed(cases):
         out = [If(L, Compare(L, "==", value, cv), code, out)]
     return out
+
+
+def names_read(stmts) -> set:
+    """Every variable name that appears in a list of statements."""
+    out = set()
+
+    def walk(x):
+        if isinstance(x, Name):
+            out.add(x.id.split(".")[0])
+        elif isinstance(x, Call) and "." in x.func and not x.func.startswith("__"):
+            out.add(x.func.split(".")[0])
+        if isinstance(x, (list, tuple)):
+            for y in x:
+                walk(y)
+        elif isinstance(x, dict):
+            for y in x.values():
+                walk(y)
+        elif hasattr(x, "__dataclass_fields__"):
+            for k in x.__dataclass_fields__:
+                walk(getattr(x, k))
+    walk(stmts)
+    return out
+
+
+def names_assigned(stmts) -> set:
+    out = set()
+    for x in walk(stmts):
+        if isinstance(x, Assign):
+            t = x.target
+            while isinstance(t, Index):
+                t = t.base
+            if isinstance(t, Name):
+                out.add(t.id.split(".")[0])
+    return out
+
+
+def lower_try(L, body, handlers, fin=()):
+    """try / catch / finally. `handlers` is a list of (variable name or None, statements). An exception can start
+    anywhere in the body, so a handler is entered from two states: before the body did anything (a sanitizer that
+    failed left the raw value in place), and, when the handler uses something the body assigns, after the body's
+    assignments."""
+    if not handlers:
+        return list(body) + list(fin)
+    done = names_assigned(body)
+    out = list(body)
+    for var, h in reversed(handlers):
+        code = ([Assign(L, Name(L, var), Call(L, "__exception__", []))] if var else []) + list(h)
+        if (names_read(h) & done) and body:
+            code = [If(L, Call(L, "__raises__", []), list(body), [])] + code
+        out = [If(L, Call(L, "__raises__", []), code, out)]
+    return out + list(fin)

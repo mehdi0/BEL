@@ -252,3 +252,59 @@ def t17():
     name = request.args.get("name")
     shutil.rmtree(UPLOAD_DIR + "/" + os.path.basename(name))
     return "ok"
+
+
+# T23 an assignment expression (walrus) gives q its value inside the condition
+@app.route("/t23")
+def t23():
+    if (q := request.args.get("q")):
+        os.system("ls " + q)
+    return "ok"
+
+
+# T24 a match statement (Python 3.10): the default case uses the input
+@app.route("/t24")
+def t24():
+    mode = request.args.get("mode")
+    match mode:
+        case "short":
+            cmd = "ls"
+        case _:
+            cmd = "ls " + mode
+    os.system(cmd)
+    return "ok"
+
+
+# T27 stored XSS: /t27/post stores the client's text in the reviews table, /t27/show reads it back into the page
+@app.route("/t27/post", methods=["POST"])
+def t27_post():
+    db().execute("INSERT INTO reviews (body) VALUES (%s)", (request.form.get("body", ""),))
+    return "ok"
+
+
+@app.route("/t27/show")
+def t27_show():
+    row = db().execute("SELECT body FROM reviews WHERE id = %s" % int(request.args.get("id", "0"))).fetchone()
+    return make_response("<p>" + row[0] + "</p>")
+
+
+# S24 the same read from a table that no entry point writes: second order, kept apart (--show-all)
+@app.route("/s24")
+def s24():
+    row = db().execute("SELECT msg FROM audit_log WHERE id = %s" % int(request.args.get("id", "0"))).fetchone()
+    return make_response("<p>" + row[0] + "</p>")
+
+
+# T31 getlist() returns several values: the first one is a whole string
+@app.route("/t31")
+def t31():
+    return open("/srv/files/" + request.args.getlist("name")[0]).read()
+
+
+# S26 safe: one character of the input can never hold "../"
+@app.route("/s26")
+def s26():
+    name = request.args.get("name", "x")
+    if len(name) == 0:
+        return "empty"
+    return open("/srv/files/" + name[0]).read()

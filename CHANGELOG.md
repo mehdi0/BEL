@@ -1,5 +1,66 @@
 # Changelog
 
+## 1.4.0
+
+Architecture view, newer classes of attack, attack vector for each finding, and integration with coding agents and git. This
+version also corrects results that earlier versions reported as proven and were not. **Updating from 1.3.1 is recommended.**
+
+### Web app
+
+- New flow: open a folder, review the architecture, start the scan, open the results.
+- **Architecture:** components, entry points and external systems found in the code, in an isometric view. A component opens to
+  show its functions and calls. During a scan, findings appear on the components as they are confirmed.
+- **Entry points:** the list of every entry point, with a filter on the access check BEL sees. Also `bel analyze --entry-points`.
+- **Results:** the 3D map and the flow of the selected finding are in the same window. Details open as a dialog; the arrow
+  keys move to the previous and next finding.
+- **Word export:** optional diagram of the vulnerable flow. The export also works in the binaries, where it failed with
+  `FileNotFoundError: default-header.xml`.
+
+### Detection
+
+- New classes: LDAP and XPath injection, argument injection (CWE-88), control of environment variables (CWE-454), expression
+  language and JNDI, class or function chosen by the client, file upload, headers in e-mail messages, insecure cookies, trust
+  boundary violations, unsafe model files, output of language models and tool input in sensitive operations, client data in
+  system prompts, data extracted from archives.
+- A program chosen by the client is reported as command injection also when no shell is involved.
+- **Second-order paths** no longer need an input in the request that reads the data. BEL looks for the entry points that write
+  the same table and columns, or the same folder.
+- **Attack vector** for each finding: how the attacker enters, whether a login is needed, what the attack gives, a suggested
+  CVSS 3.1 score, and references to CAPEC, MITRE ATT&CK and OWASP Top 10 2025. SARIF includes the severity.
+- C and C++: `INT_MIN / -1`, shifts out of range, and the LLP64 data model for Windows.
+
+### Corrected proofs
+
+- Values assigned inside an expression, blocks used as values, `switch` and `when` with a declaration, reference and output
+  parameters, pointers and iterators, closures and scope functions are now followed in all languages.
+- An SQL escape is trusted only for the databases whose quoting rules it follows. `addslashes` with PostgreSQL is an example.
+- Arrays of request values, such as `getParameterValues("x")[0]`, are followed as text.
+- Every argument of `printf` and `format` is checked, not only the first.
+- A value calculated from an assumed value keeps the assumption.
+- A construct BEL does not support gives a value of unknown origin, which is never part of a proof.
+
+### Coding agents and git
+
+- `bel check --changed` analyses the entry points that reach the changed files and reports new findings only.
+- `bel agent install claude-code | opencode | pre-commit`, and an MCP server (`bel mcp`). See [docs/AGENTS.md](docs/AGENTS.md).
+
+### Reliability
+
+- The analysis runs in a separate process, which is stopped and started again when the solver does not answer, crashes or uses
+  too much memory. The entry point involved is listed as not finished.
+- Memory limit for the solver (`--max-memory`, default 512 MB).
+
+### Proof levels
+
+- `--strict` accepts proofs that depend on library behaviour tested against the real functions. `--strict proof` does not.
+
+### Documentation and tests
+
+- The README is shorter. Details are in `docs/`: how BEL works, coding agents, OWASP Benchmark, development.
+- `benchmarks/owasp_benchmark.py` can continue an interrupted run and update the documentation.
+- 596 small vulnerable programs in 11 languages, 81 points for the newer classes of attack, and 11 more cases in the anti
+  false-UNSAT suite.
+
 ## 1.3.1: after an independent review
 
 An independent review of the 1.3.0 engine, and a first run of the OWASP Benchmark, found more ways an UNSAT

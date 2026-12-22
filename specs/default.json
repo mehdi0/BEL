@@ -4,11 +4,18 @@
   "attacker_model": "remote: controls entry-point parameters, argv, input() and HTTP request data",
   "max_input_len": 4096,
   "path_platform": "posix",
+  "sql_dialect": "any",
+  "data_model": "lp64",
   "sources": {
     "calls": {
       "python": [
         "request.args.get",
         "request.form.get",
+        "request.args.getlist",
+        "request.form.getlist",
+        "request.values.getlist",
+        "request.GET.getlist",
+        "request.POST.getlist",
         "request.values.get",
         "request.cookies.get",
         "request.headers.get",
@@ -41,6 +48,7 @@
         "*.getParameter",
         "*.getParameterValues",
         "*.getParameterMap",
+        "*.getParameterMap.get",
         "*.getHeader",
         "*.getHeaders",
         "*.getQueryString",
@@ -55,7 +63,9 @@
         "*.getRemoteUser",
         "System.console.readLine",
         "scanner.nextLine",
-        "*.nextLine"
+        "*.nextLine",
+        "*.getParameterNames",
+        "*.getHeaderNames"
       ],
       "csharp": [
         "Request.Query.Get",
@@ -89,6 +99,7 @@
         "stream_get_contents"
       ],
       "go": [
+        "*.URL.Query",
         "*.URL.Query.Get",
         "*.FormValue",
         "*.PostFormValue",
@@ -178,7 +189,13 @@
         "ec.QueryArray",
         "ec.GetQuery",
         "ec.FormParams",
-        "ec.Cookie"
+        "ec.Cookie",
+        "request.GetString",
+        "request.RequireString",
+        "req.GetString",
+        "req.RequireString",
+        "request.GetArguments",
+        "req.GetArguments"
       ],
       "cpp": [
         "__cin__"
@@ -187,6 +204,7 @@
         "*.getParameter",
         "*.getParameterValues",
         "*.getParameterMap",
+        "*.getParameterMap.get",
         "*.getHeader",
         "*.getHeaders",
         "*.getQueryString",
@@ -209,7 +227,9 @@
         "call.receiveChannel",
         "readLine",
         "readln",
-        "readlnOrNull"
+        "readlnOrNull",
+        "*.getParameterNames",
+        "*.getHeaderNames"
       ],
       "ruby": [
         "gets",
@@ -398,7 +418,9 @@
         "window.name",
         "document.cookie"
       ],
-      "java": [],
+      "java": [
+        "System.in"
+      ],
       "csharp": [
         "Request.Query",
         "Request.Query.*",
@@ -589,7 +611,11 @@
         "ctx.Request.Header.*",
         "ctx.Request.URL.Path.*",
         "os.Args",
-        "os.Args.*"
+        "os.Args.*",
+        "request.Params.Arguments",
+        "req.Params.Arguments",
+        "request.Params.Arguments.*",
+        "req.Params.Arguments.*"
       ],
       "cpp": [],
       "kotlin": [
@@ -600,7 +626,8 @@
         "call.request.uri",
         "call.request.path",
         "call.request.queryString",
-        "args"
+        "args",
+        "System.in"
       ],
       "ruby": [
         "params",
@@ -623,6 +650,111 @@
       "rust": [
         "args"
       ]
+    },
+    "llm_calls": {
+      "python": [
+        "*.chat.completions.create",
+        "*.chat.completions.parse",
+        "*.messages.create",
+        "*.responses.create",
+        "*.generate_content",
+        "*.models.generate_content",
+        "llm.invoke",
+        "llm.predict",
+        "llm.ainvoke",
+        "chain.invoke",
+        "chain.run",
+        "agent.invoke",
+        "agent.run",
+        "model.invoke",
+        "*llm*.invoke",
+        "ollama.chat",
+        "ollama.generate",
+        "litellm.completion",
+        "completion",
+        "openai.ChatCompletion.create"
+      ],
+      "typescript": [
+        "*.chat.completions.create",
+        "*.messages.create",
+        "*.responses.create",
+        "*.generateContent",
+        "generateText",
+        "streamText",
+        "llm.invoke",
+        "chain.invoke",
+        "agent.invoke",
+        "model.invoke",
+        "ollama.chat",
+        "ollama.generate"
+      ],
+      "java": [
+        "chatModel.call",
+        "chatClient.call",
+        "chatLanguageModel.generate",
+        "model.generate"
+      ],
+      "kotlin": [
+        "chatModel.call"
+      ],
+      "csharp": [
+        "*.CompleteChatAsync",
+        "*.CompleteChat",
+        "*.GetChatCompletionsAsync",
+        "*.GetChatMessageContentAsync",
+        "*.InvokePromptAsync"
+      ],
+      "go": [
+        "*.CreateChatCompletion",
+        "*.Chat.Completions.New",
+        "*.Messages.New"
+      ],
+      "php": [
+        "*.chat.create"
+      ],
+      "ruby": [
+        "client.chat"
+      ],
+      "c": [],
+      "cpp": [],
+      "rust": []
+    },
+    "llm_need_model": [
+      "*.messages.create",
+      "completion"
+    ],
+    "archive_calls": {
+      "java": [
+        "ZipEntry.getName",
+        "ZipArchiveEntry.getName",
+        "TarArchiveEntry.getName",
+        "JarEntry.getName",
+        "ArchiveEntry.getName"
+      ],
+      "kotlin": [
+        "ZipEntry.getName"
+      ]
+    },
+    "archive_names": {
+      "csharp": [
+        "entry.FullName",
+        "zipEntry.FullName"
+      ],
+      "typescript": [
+        "entry.entryName",
+        "zipEntry.entryName",
+        "entry.fileName"
+      ],
+      "python": [
+        "member.name",
+        "zinfo.filename",
+        "tarinfo.name"
+      ],
+      "kotlin": [
+        "entry.name",
+        "zipEntry.name"
+      ],
+      "go": []
     }
   },
   "entry_points": {
@@ -647,7 +779,16 @@
         "*.after_request",
         "*.websocket_route",
         "*.task",
-        "*.on_event"
+        "*.on_event",
+        "*.tool",
+        "*.call_tool",
+        "*.read_resource",
+        "*.get_prompt",
+        "*.resource",
+        "*.prompt",
+        "tool",
+        "function_tool",
+        "*.function_tool"
       ],
       "functions": [
         "main"
@@ -678,7 +819,15 @@
     },
     "java": {
       "decorators": [
-        "route:*"
+        "route:*",
+        "Tool",
+        "Tool(*",
+        "McpTool",
+        "McpTool(*",
+        "McpServerTool",
+        "McpServerTool(*",
+        "KernelFunction",
+        "KernelFunction(*"
       ],
       "functions": [
         "main"
@@ -686,7 +835,15 @@
     },
     "csharp": {
       "decorators": [
-        "route:*"
+        "route:*",
+        "Tool",
+        "Tool(*",
+        "McpTool",
+        "McpTool(*",
+        "McpServerTool",
+        "McpServerTool(*",
+        "KernelFunction",
+        "KernelFunction(*"
       ],
       "functions": [
         "Main"
@@ -715,7 +872,15 @@
     },
     "kotlin": {
       "decorators": [
-        "route:*"
+        "route:*",
+        "Tool",
+        "Tool(*",
+        "McpTool",
+        "McpTool(*",
+        "McpServerTool",
+        "McpServerTool(*",
+        "KernelFunction",
+        "KernelFunction(*"
       ],
       "functions": [
         "main"
@@ -783,6 +948,7 @@
           "execaCommand"
         ],
         "java": [
+          "Runtime.exec",
           "Runtime.getRuntime.exec",
           "*.getRuntime.exec",
           "ProcessBuilder",
@@ -819,6 +985,7 @@
           "boost.process.child"
         ],
         "kotlin": [
+          "Runtime.exec",
           "Runtime.getRuntime.exec",
           "*.getRuntime.exec",
           "ProcessBuilder",
@@ -951,7 +1118,13 @@
           "jdbcTemplate.query",
           "jdbc.update",
           "jdbcTemplate.update",
-          "*.nativeQuery"
+          "*.nativeQuery",
+          "*.batchUpdate",
+          "*.queryForLong",
+          "*.queryForInt",
+          "*emplate.query",
+          "*emplate.update",
+          "*emplate.execute"
         ],
         "csharp": [
           "SqlCommand",
@@ -1045,7 +1218,13 @@
           "*.rawQuery",
           "*.execSQL",
           "exec",
-          "*.exec"
+          "*.exec",
+          "*.batchUpdate",
+          "*.queryForLong",
+          "*.queryForInt",
+          "*emplate.query",
+          "*emplate.update",
+          "*emplate.execute"
         ],
         "ruby": [
           "*.where",
@@ -1119,7 +1298,8 @@
           "pg_escape_literal",
           "*.quote",
           "addslashes",
-          "intval"
+          "intval",
+          "SQLite3.escapeString"
         ],
         "go": [
           "pq.QuoteLiteral",
@@ -1163,7 +1343,76 @@
         "*.sanitize_sql_array": "literal",
         "*.sanitize_sql_for_conditions": "literal",
         "intval": "digits"
-      }
+      },
+      "sanitizer_dialects": {
+        "*.quote": [
+          "any"
+        ],
+        "*.quote_identifier": [
+          "any"
+        ],
+        "*.quote_column_name": [
+          "any"
+        ],
+        "*.quote_table_name": [
+          "any"
+        ],
+        "*.quote_string": [
+          "any"
+        ],
+        "*.sanitize_sql": [
+          "any"
+        ],
+        "*.sanitize_sql_array": [
+          "any"
+        ],
+        "*.sanitize_sql_for_conditions": [
+          "any"
+        ],
+        "*.sanitize_sql_like": [
+          "any"
+        ],
+        "intval": [
+          "any"
+        ],
+        "sqlite3_mprintf": [
+          "sqlite",
+          "postgres",
+          "mssql",
+          "mysql"
+        ],
+        "escape": [
+          "mysql"
+        ],
+        "*.escape": [
+          "mysql"
+        ],
+        "SqlString.escape": [
+          "mysql"
+        ],
+        "mysql.escape": [
+          "mysql"
+        ],
+        "pg.escapeLiteral": [
+          "postgres"
+        ],
+        "*.escapeLiteral": [
+          "postgres"
+        ],
+        "*.escapeIdentifier": [
+          "postgres"
+        ],
+        "pq.QuoteLiteral": [
+          "postgres"
+        ],
+        "pq.QuoteIdentifier": [
+          "postgres"
+        ],
+        "pg_escape_literal": [
+          "postgres"
+        ]
+      },
+      "comment_dialects": "dialects whose quoting rules each escape follows; 'any' = adapter-aware quoting. Functions not listed take the dialects found by bel verify-contracts, else their driver's"
     },
     {
       "id": "path-traversal",
@@ -1180,7 +1429,21 @@
           "*.send_file",
           "send_from_directory_unsafe",
           "os.listdir",
-          "pathlib.Path"
+          "pathlib.Path",
+          "zipfile.ZipFile",
+          "tarfile.open",
+          "shutil.copy",
+          "shutil.move",
+          "os.rename",
+          "os.mkdir",
+          "os.makedirs",
+          "os.scandir",
+          "aiofiles.open",
+          "f.save",
+          "file.save",
+          "upload.save",
+          "uploaded_file.save",
+          "*.files.save"
         ],
         "c": [
           "fopen",
@@ -1213,7 +1476,19 @@
           "res.download",
           "fs.readdir",
           "fs.readdirSync",
-          "fs.appendFile"
+          "fs.appendFile",
+          "*.mv",
+          "fs.copyFile",
+          "fs.rename",
+          "fs.mkdir",
+          "fs.access",
+          "fs.stat",
+          "fs.promises.rm",
+          "fs.promises.readdir",
+          "Bun.file",
+          "Deno.readTextFile",
+          "Deno.writeTextFile",
+          "Deno.remove"
         ],
         "java": [
           "Paths.get",
@@ -1230,7 +1505,16 @@
           "FileWriter",
           "RandomAccessFile",
           "*.getResourceAsStream",
-          "ResourceUtils.getFile"
+          "ResourceUtils.getFile",
+          "PrintWriter",
+          "Files.newBufferedReader",
+          "Files.lines",
+          "Files.newOutputStream",
+          "Files.newBufferedWriter",
+          "Files.writeString",
+          "Files.move",
+          "Files.createFile",
+          "Files.exists"
         ],
         "csharp": [
           "File.ReadAllText",
@@ -1324,7 +1608,16 @@
           "File",
           "java.io.File",
           "File.createTempFile",
-          "*.resolve"
+          "*.resolve",
+          "PrintWriter",
+          "Files.newBufferedReader",
+          "Files.lines",
+          "Files.newOutputStream",
+          "Files.newBufferedWriter",
+          "Files.writeString",
+          "Files.move",
+          "Files.createFile",
+          "Files.exists"
         ],
         "ruby": [
           "File.read",
@@ -1513,7 +1806,31 @@
         "nftw",
         "opendir"
       ],
-      "comment_dir_sinks": "operations that act on a folder: there a path ending in '..' (the parent folder) is a traversal; for file reads and writes it only names a folder and fails"
+      "comment_dir_sinks": "operations that act on a folder: there a path ending in '..' (the parent folder) is a traversal; for file reads and writes it only names a folder and fails",
+      "receiver_sinks": {
+        "java": [
+          "*.createNewFile",
+          "*.exists",
+          "*.mkdir",
+          "*.mkdirs",
+          "*.isFile",
+          "*.isDirectory",
+          "*.listFiles",
+          "*.deleteOnExit",
+          "*.canRead"
+        ],
+        "kotlin": [
+          "*.createNewFile",
+          "*.exists",
+          "*.mkdir",
+          "*.mkdirs",
+          "*.isFile",
+          "*.isDirectory",
+          "*.listFiles",
+          "*.deleteOnExit",
+          "*.canRead"
+        ]
+      }
     },
     {
       "id": "code-injection",
@@ -1540,10 +1857,6 @@
         "java": [
           "ScriptEngine.eval",
           "*.getEngineByName.eval",
-          "SpelExpressionParser.parseExpression",
-          "ExpressionParser.parseExpression",
-          "Ognl.getValue",
-          "MVEL.eval",
           "GroovyShell.evaluate"
         ],
         "csharp": [
@@ -1568,10 +1881,6 @@
         "kotlin": [
           "ScriptEngine.eval",
           "*.getEngineByName.eval",
-          "SpelExpressionParser.parseExpression",
-          "ExpressionParser.parseExpression",
-          "Ognl.getValue",
-          "MVEL.eval",
           "GroovyShell.evaluate",
           "*.engineByName.eval",
           "*.getEngineByExtension.eval"
@@ -1586,13 +1895,6 @@
           "*.class_eval",
           "*.module_eval",
           "binding.eval",
-          "*.send",
-          "*.public_send",
-          "*.__send__",
-          "*.constantize",
-          "*.safe_constantize",
-          "Object.const_get",
-          "*.const_get",
           "render_inline",
           "ERB.new"
         ],
@@ -1662,7 +1964,14 @@
           "yaml.unsafe_load",
           "shelve.open",
           "dill.loads",
-          "jsonpickle.decode"
+          "jsonpickle.decode",
+          "torch.load",
+          "joblib.load",
+          "cloudpickle.loads",
+          "cloudpickle.load",
+          "pandas.read_pickle",
+          "pd.read_pickle",
+          "_pickle.loads"
         ],
         "c": [],
         "typescript": [
@@ -2049,7 +2358,9 @@
           "res.end",
           "reply.send",
           "c.html",
-          "document.write"
+          "document.write",
+          "*.insertAdjacentHTML",
+          "document.writeln"
         ],
         "java": [
           "*.getWriter.write",
@@ -2057,6 +2368,7 @@
           "*.getWriter.println",
           "*.getWriter.append",
           "*.getWriter.printf",
+          "*.getWriter.format",
           "*.getOutputStream.print",
           "*.getOutputStream.write",
           "*.getOutputStream.println"
@@ -2095,6 +2407,7 @@
           "*.getWriter.println",
           "*.getWriter.append",
           "*.getWriter.printf",
+          "*.getWriter.format",
           "*.getOutputStream.print",
           "*.getOutputStream.write",
           "*.getOutputStream.println",
@@ -2623,6 +2936,236 @@
           "cwe": "CWE-327",
           "what": "a key for a broken cipher (DES, 3DES, RC2, RC4, Blowfish)",
           "guard": "generate AES keys (128 or 256 bits) and use AES/GCM"
+        },
+        {
+          "calls": {
+            "java": [
+              "*.setSecure"
+            ],
+            "kotlin": [
+              "*.setSecure"
+            ]
+          },
+          "arg0_equals": false,
+          "misuse": "cookie_not_secure",
+          "what": "cookie sent over plain HTTP too (Secure is off)",
+          "guard": "cookie.setSecure(true)"
+        },
+        {
+          "calls": {
+            "java": [
+              "*.setHttpOnly"
+            ],
+            "kotlin": [
+              "*.setHttpOnly"
+            ]
+          },
+          "arg0_equals": false,
+          "misuse": "cookie_not_httponly",
+          "what": "cookie readable by scripts (HttpOnly is off)",
+          "guard": "cookie.setHttpOnly(true)"
+        },
+        {
+          "calls": {
+            "python": [
+              "*.set_cookie"
+            ]
+          },
+          "kwarg": "secure",
+          "equals": false,
+          "misuse": "cookie_not_secure",
+          "what": "cookie sent over plain HTTP too (secure=False)",
+          "guard": "set secure=True"
+        },
+        {
+          "calls": {
+            "python": [
+              "*.set_cookie"
+            ]
+          },
+          "arg0_regex": "(sess|token|auth|jwt|sid|remember)",
+          "missing_kwarg": "secure",
+          "misuse": "cookie_not_secure",
+          "confidence": "medium",
+          "what": "session cookie without the Secure flag",
+          "guard": "set secure=True, httponly=True, samesite=\"Lax\""
+        },
+        {
+          "calls": {
+            "python": [
+              "*.set_cookie"
+            ]
+          },
+          "arg0_regex": "(sess|token|auth|jwt|sid|remember)",
+          "missing_kwarg": "httponly",
+          "misuse": "cookie_not_httponly",
+          "confidence": "medium",
+          "what": "session cookie without the HttpOnly flag: a script can read it",
+          "guard": "set httponly=True"
+        },
+        {
+          "calls": {
+            "typescript": [
+              "res.cookie",
+              "reply.setCookie",
+              "*.cookies.set"
+            ]
+          },
+          "kwarg": "secure",
+          "equals": false,
+          "misuse": "cookie_not_secure",
+          "what": "cookie sent over plain HTTP too (secure: false)",
+          "guard": "set secure: true"
+        },
+        {
+          "calls": {
+            "typescript": [
+              "res.cookie",
+              "reply.setCookie"
+            ]
+          },
+          "arg0_regex": "(sess|token|auth|jwt|sid|remember)",
+          "missing_kwarg": "secure",
+          "misuse": "cookie_not_secure",
+          "confidence": "medium",
+          "what": "session cookie without the Secure flag",
+          "guard": "set secure: true, httpOnly: true, sameSite: \"lax\""
+        },
+        {
+          "calls": {
+            "typescript": [
+              "res.cookie",
+              "reply.setCookie"
+            ]
+          },
+          "arg0_regex": "(sess|token|auth|jwt|sid|remember)",
+          "missing_kwarg": "httpOnly",
+          "misuse": "cookie_not_httponly",
+          "confidence": "medium",
+          "what": "session cookie without the HttpOnly flag: a script can read it",
+          "guard": "set httpOnly: true"
+        },
+        {
+          "calls": {
+            "typescript": [
+              "crypto.createCipheriv",
+              "createCipheriv",
+              "crypto.createCipher"
+            ]
+          },
+          "arg0_regex": "-ecb$|^des|^rc4|^bf|^rc2",
+          "misuse": "weak_crypto",
+          "cwe": "CWE-327",
+          "what": "a broken cipher or ECB mode",
+          "guard": "use aes-256-gcm with a random IV"
+        },
+        {
+          "calls": {
+            "python": [
+              "AES.new",
+              "DES3.new",
+              "Crypto.Cipher.AES.new"
+            ]
+          },
+          "arg_name": [
+            1,
+            "*MODE_ECB"
+          ],
+          "misuse": "weak_crypto",
+          "cwe": "CWE-327",
+          "what": "ECB mode: equal blocks of text give equal blocks of cipher",
+          "guard": "use AES.MODE_GCM with a random nonce"
+        },
+        {
+          "calls": {
+            "python": [
+              "DES.new",
+              "ARC4.new",
+              "Crypto.Cipher.DES.new",
+              "Crypto.Cipher.ARC4.new"
+            ],
+            "go": [
+              "des.NewCipher",
+              "rc4.NewCipher",
+              "des.NewTripleDESCipher"
+            ]
+          },
+          "misuse": "weak_crypto",
+          "cwe": "CWE-327",
+          "what": "a broken or risky cipher",
+          "guard": "use AES-GCM or ChaCha20-Poly1305"
+        },
+        {
+          "calls": {
+            "php": [
+              "openssl_encrypt",
+              "openssl_decrypt"
+            ]
+          },
+          "arg_regex": [
+            1,
+            "-ecb$|^des|^rc4|^bf"
+          ],
+          "misuse": "weak_crypto",
+          "cwe": "CWE-327",
+          "what": "a broken cipher or ECB mode",
+          "guard": "use aes-256-gcm with a random IV"
+        },
+        {
+          "calls": {
+            "python": [
+              "torch.load"
+            ]
+          },
+          "kwarg": "weights_only",
+          "equals": false,
+          "misuse": "unsafe_model",
+          "confidence": "medium",
+          "what": "model file loaded with pickle: a hostile model runs code",
+          "guard": "use weights_only=True or the safetensors format"
+        },
+        {
+          "calls": {
+            "python": [
+              "*.from_pretrained",
+              "pipeline",
+              "*.load_dataset",
+              "load_dataset"
+            ]
+          },
+          "kwarg": "trust_remote_code",
+          "equals": true,
+          "misuse": "unsafe_model",
+          "confidence": "medium",
+          "what": "code shipped with a downloaded model is executed (trust_remote_code=True)",
+          "guard": "remove trust_remote_code or pin a reviewed revision"
+        },
+        {
+          "calls": {
+            "python": [
+              "numpy.load",
+              "np.load"
+            ]
+          },
+          "kwarg": "allow_pickle",
+          "equals": true,
+          "misuse": "unsafe_model",
+          "confidence": "medium",
+          "what": "array file loaded with pickle: a hostile file runs code",
+          "guard": "remove allow_pickle=True"
+        },
+        {
+          "calls": {
+            "python": [
+              "*.load_model"
+            ]
+          },
+          "kwarg": "safe_mode",
+          "equals": false,
+          "misuse": "unsafe_model",
+          "confidence": "medium",
+          "what": "model loaded with safe_mode=False: a hostile model runs code",
+          "guard": "keep safe_mode=True"
         }
       ]
     },
@@ -3090,6 +3633,620 @@
         "authmiddleware",
         "authenticate"
       ]
+    },
+    {
+      "id": "ldap-injection",
+      "kind": "taint",
+      "sink_kind": "ldap",
+      "sinks": {
+        "python": [
+          "*.search_s",
+          "*.search_ext_s",
+          "*.search_st",
+          "*.search_ext",
+          "*ldap*.search",
+          "conn.search"
+        ],
+        "c": [
+          "ldap_search_ext_s",
+          "ldap_search_s",
+          "ldap_search_ext"
+        ],
+        "typescript": [
+          "*ldap*.search",
+          "client.search",
+          "ldapClient.search"
+        ],
+        "java": [
+          "DirContext.search",
+          "InitialDirContext.search",
+          "LdapContext.search",
+          "LdapTemplate.search",
+          "ldapTemplate.search",
+          "ctx.search",
+          "idc.search",
+          "dirContext.search",
+          "*.getDirContext.search"
+        ],
+        "csharp": [
+          "DirectorySearcher",
+          "SearchRequest"
+        ],
+        "php": [
+          "ldap_search",
+          "ldap_list",
+          "ldap_read"
+        ],
+        "go": [
+          "ldap.NewSearchRequest"
+        ],
+        "cpp": [
+          "ldap_search_ext_s",
+          "ldap_search_s"
+        ],
+        "kotlin": [
+          "DirContext.search",
+          "InitialDirContext.search",
+          "LdapTemplate.search",
+          "ldapTemplate.search"
+        ],
+        "ruby": [
+          "Net.LDAP.Filter.construct",
+          "Net::LDAP::Filter.construct"
+        ],
+        "rust": [
+          "ldap.search"
+        ]
+      },
+      "arg_by_sink": {
+        "*.search_s": 2,
+        "*.search_ext_s": 2,
+        "*.search_st": 2,
+        "*.search_ext": 2,
+        "ldap_search_ext_s": 3,
+        "ldap_search_s": 3,
+        "ldap_search_ext": 3,
+        "ldap_search": 2,
+        "ldap_list": 2,
+        "ldap_read": 2,
+        "ldap.NewSearchRequest": 6,
+        "SearchRequest": 1,
+        "DirectorySearcher": 1,
+        "*.construct": 0,
+        "*.search": 1
+      },
+      "option_key": "filter",
+      "sanitizers": {
+        "python": [
+          "ldap.filter.escape_filter_chars",
+          "escape_filter_chars",
+          "ldap3.utils.conv.escape_filter_chars"
+        ],
+        "php": [
+          "ldap_escape"
+        ],
+        "java": [
+          "LdapEncoder.filterEncode",
+          "*.encodeForLDAP",
+          "Encode.forLdap"
+        ],
+        "typescript": [
+          "ldapEscape.filter",
+          "ldap-escape.filter"
+        ],
+        "go": [
+          "ldap.EscapeFilter"
+        ],
+        "csharp": [
+          "Encoder.LdapFilterEncode"
+        ],
+        "kotlin": [
+          "LdapEncoder.filterEncode",
+          "*.encodeForLDAP"
+        ],
+        "ruby": [
+          "Net.LDAP.Filter.escape",
+          "Net::LDAP::Filter.escape"
+        ]
+      },
+      "sanitizer_contract": "escape",
+      "payload_contains": "*",
+      "guard": "escape the value for an LDAP filter (escape_filter_chars, ldap_escape, LdapEncoder.filterEncode) or pass it as a filter argument ({0})"
+    },
+    {
+      "id": "xpath-injection",
+      "kind": "taint",
+      "sink_kind": "xpath",
+      "sinks": {
+        "python": [
+          "*.xpath",
+          "etree.XPath",
+          "lxml.etree.XPath"
+        ],
+        "typescript": [
+          "xpath.select",
+          "xpath.select1",
+          "xpath.evaluate",
+          "document.evaluate",
+          "*.selectNodes"
+        ],
+        "java": [
+          "XPath.evaluate",
+          "XPath.compile",
+          "xpath.evaluate",
+          "xpath.compile",
+          "xp.evaluate",
+          "xp.compile",
+          "*.newXPath.evaluate",
+          "*.newXPath.compile",
+          "*.selectNodes",
+          "*.selectSingleNode"
+        ],
+        "kotlin": [
+          "XPath.evaluate",
+          "XPath.compile",
+          "xpath.evaluate",
+          "xpath.compile",
+          "*.selectNodes"
+        ],
+        "csharp": [
+          "*.SelectNodes",
+          "*.SelectSingleNode",
+          "*.XPathSelectElement",
+          "*.XPathSelectElements",
+          "*.XPathEvaluate",
+          "XPathExpression.Compile"
+        ],
+        "php": [
+          "*.xpath",
+          "xpath.query",
+          "xpath.evaluate",
+          "xp.query"
+        ],
+        "go": [
+          "xmlquery.Find",
+          "xmlquery.FindOne",
+          "xmlquery.QueryAll",
+          "htmlquery.Find"
+        ],
+        "ruby": [
+          "*.xpath",
+          "*.at_xpath"
+        ]
+      },
+      "arg_by_sink": {
+        "xmlquery.*": 1,
+        "htmlquery.*": 1
+      },
+      "payload_contains": "'",
+      "guard": "bind the value as an XPath variable instead of building the expression, or allow only letters and digits"
+    },
+    {
+      "id": "jndi-injection",
+      "kind": "taint",
+      "sink_kind": "jndi",
+      "attacker_controls_prefix": true,
+      "sinks": {
+        "java": [
+          "InitialContext.lookup",
+          "InitialContext.doLookup",
+          "InitialDirContext.lookup",
+          "ctx.lookup",
+          "context.lookup",
+          "initCtx.lookup",
+          "initialContext.lookup",
+          "JndiTemplate.lookup",
+          "jndiTemplate.lookup",
+          "*.doLookup"
+        ],
+        "kotlin": [
+          "InitialContext.lookup",
+          "InitialContext.doLookup",
+          "ctx.lookup",
+          "context.lookup"
+        ]
+      },
+      "guard": "never look up a name chosen by the user: map a short key to fixed names (an ldap:// or rmi:// name loads code from another server)"
+    },
+    {
+      "id": "expression-injection",
+      "kind": "taint",
+      "sink_kind": "expression",
+      "payload_contains": "(",
+      "sinks": {
+        "java": [
+          "SpelExpressionParser.parseExpression",
+          "ExpressionParser.parseExpression",
+          "parser.parseExpression",
+          "*.parseExpression",
+          "Ognl.getValue",
+          "Ognl.parseExpression",
+          "Ognl.setValue",
+          "MVEL.eval",
+          "MVEL.compileExpression",
+          "JexlEngine.createExpression",
+          "jexl.createExpression",
+          "*.createValueExpression",
+          "*.createMethodExpression",
+          "*.buildConstraintViolationWithTemplate"
+        ],
+        "kotlin": [
+          "SpelExpressionParser.parseExpression",
+          "ExpressionParser.parseExpression",
+          "parser.parseExpression",
+          "*.parseExpression",
+          "Ognl.getValue",
+          "Ognl.parseExpression",
+          "Ognl.setValue",
+          "MVEL.eval",
+          "MVEL.compileExpression",
+          "JexlEngine.createExpression",
+          "jexl.createExpression",
+          "*.createValueExpression",
+          "*.createMethodExpression",
+          "*.buildConstraintViolationWithTemplate"
+        ]
+      },
+      "arg_by_sink": {
+        "*.createValueExpression": 1,
+        "*.createMethodExpression": 1
+      },
+      "guard": "do not build SpEL / OGNL / EL expressions from input: use fixed expressions with variables, and SimpleEvaluationContext for SpEL"
+    },
+    {
+      "id": "unsafe-reflection",
+      "kind": "taint",
+      "sink_kind": "reflection",
+      "zone": "free",
+      "sinks": {
+        "java": [
+          "Class.forName",
+          "*.loadClass"
+        ],
+        "kotlin": [
+          "Class.forName",
+          "*.loadClass"
+        ],
+        "csharp": [
+          "Type.GetType",
+          "Activator.CreateInstance",
+          "Assembly.Load",
+          "Assembly.LoadFrom",
+          "Assembly.LoadFile",
+          "*.GetMethod"
+        ],
+        "python": [
+          "importlib.import_module",
+          "__import__",
+          "import_module"
+        ],
+        "typescript": [
+          "require",
+          "import"
+        ],
+        "php": [
+          "__new__"
+        ],
+        "ruby": [
+          "*.constantize",
+          "*.safe_constantize",
+          "*.const_get",
+          "*.send",
+          "*.public_send",
+          "*.__send__",
+          "*.method"
+        ],
+        "go": [
+          "plugin.Open"
+        ],
+        "c": [
+          "dlopen"
+        ],
+        "cpp": [
+          "dlopen",
+          "LoadLibraryA",
+          "LoadLibrary"
+        ]
+      },
+      "guard": "map a short key to a fixed list of classes, modules or methods; never resolve a name chosen by the user"
+    },
+    {
+      "id": "unrestricted-upload",
+      "kind": "taint",
+      "sink_kind": "upload",
+      "zone": "extension",
+      "extensions": {
+        "php": [
+          ".php",
+          ".phtml",
+          ".phar"
+        ],
+        "java": [
+          ".jsp",
+          ".jspx"
+        ],
+        "kotlin": [
+          ".jsp"
+        ],
+        "csharp": [
+          ".aspx",
+          ".ashx",
+          ".cshtml"
+        ]
+      },
+      "sinks": {
+        "php": [
+          "move_uploaded_file"
+        ],
+        "java": [
+          "*.transferTo",
+          "Files.copy"
+        ],
+        "kotlin": [
+          "*.transferTo"
+        ],
+        "csharp": [
+          "*.SaveAs"
+        ]
+      },
+      "arg_by_sink": {
+        "move_uploaded_file": 1,
+        "Files.copy": 1
+      },
+      "guard": "choose the file name and extension on the server (allowlist of extensions) and store uploads outside the web root"
+    },
+    {
+      "id": "mail-header-injection",
+      "kind": "taint",
+      "sink_kind": "mail_header",
+      "zone": "mail_header",
+      "sinks": {
+        "php": [
+          "mail",
+          "mb_send_mail"
+        ],
+        "python": [
+          "*.sendmail"
+        ]
+      },
+      "arg_by_sink": {
+        "mail": 3,
+        "mb_send_mail": 3,
+        "*.sendmail": 2
+      },
+      "arg_required": true,
+      "guard": "remove line breaks from every value placed in a mail header, or use a mail library that sets headers one by one"
+    },
+    {
+      "id": "argument-injection",
+      "kind": "arg_injection",
+      "sink_kind": "argument",
+      "comment": "Attacker data at the START of an argument of a program whose options run commands or write files. No shell is needed.",
+      "sinks": {
+        "python": [
+          "subprocess.call",
+          "subprocess.run",
+          "subprocess.Popen",
+          "subprocess.check_output",
+          "subprocess.check_call",
+          "asyncio.create_subprocess_exec",
+          "os.system",
+          "os.popen"
+        ],
+        "typescript": [
+          "child_process.spawn",
+          "child_process.spawnSync",
+          "child_process.execFile",
+          "child_process.execFileSync",
+          "spawn",
+          "spawnSync",
+          "execFile",
+          "execFileSync",
+          "execa",
+          "cp.spawn",
+          "cp.execFile",
+          "Bun.spawn",
+          "child_process.exec",
+          "exec",
+          "execSync",
+          "child_process.execSync"
+        ],
+        "java": [
+          "Runtime.exec",
+          "Runtime.getRuntime.exec",
+          "*.getRuntime.exec",
+          "ProcessBuilder",
+          "ProcessBuilder.command"
+        ],
+        "kotlin": [
+          "Runtime.exec",
+          "Runtime.getRuntime.exec",
+          "*.getRuntime.exec",
+          "ProcessBuilder",
+          "ProcessBuilder.command"
+        ],
+        "csharp": [
+          "Process.Start",
+          "System.Diagnostics.Process.Start",
+          "ProcessStartInfo"
+        ],
+        "php": [
+          "system",
+          "exec",
+          "shell_exec",
+          "passthru",
+          "popen",
+          "proc_open",
+          "mail"
+        ],
+        "go": [
+          "exec.Command",
+          "exec.CommandContext"
+        ],
+        "ruby": [
+          "system",
+          "exec",
+          "spawn",
+          "Open3.capture2",
+          "Open3.capture3",
+          "Open3.capture2e",
+          "Open3.popen3",
+          "IO.popen",
+          "Process.spawn",
+          "Kernel.system"
+        ],
+        "rust": [],
+        "c": [],
+        "cpp": []
+      },
+      "programs": {
+        "git": "--upload-pack, --output or -c core.sshCommand run a command or write a file",
+        "ssh": "-oProxyCommand runs a command",
+        "scp": "-S and -oProxyCommand run a command",
+        "sftp": "-S and -oProxyCommand run a command",
+        "rsync": "-e runs a command",
+        "tar": "--checkpoint-action=exec and --to-command run a command",
+        "find": "-exec runs a command, -delete removes files",
+        "curl": "-o writes a file, -K reads a config, -T sends a file",
+        "wget": "--use-askpass runs a command, -O writes a file, --post-file sends a file",
+        "zip": "-T -TT runs a command",
+        "unzip": "-d chooses the destination folder",
+        "sendmail": "-C, -X and -OQueueDirectory read or write files",
+        "xargs": "its own options choose the command",
+        "env": "-S runs a command",
+        "python": "-c runs code",
+        "python3": "-c runs code",
+        "node": "-e runs code",
+        "php": "-r runs code",
+        "perl": "-e runs code",
+        "ruby": "-e runs code",
+        "psql": "-c runs \\! commands, -o writes a file",
+        "mysql": "-e runs SQL and shell commands",
+        "sqlite3": "-cmd runs shell commands",
+        "mongo": "--eval runs code",
+        "hg": "--config alias runs a command",
+        "svn": "--config-option runs a command",
+        "docker": "--privileged and -v give the host's files",
+        "kubectl": "--kubeconfig and exec change the target",
+        "npm": "--prefix and --script-shell run commands",
+        "pip": "--index-url installs from another server",
+        "openssl": "-engine loads a library",
+        "sort": "--compress-program runs a command, -o writes a file",
+        "sed": "-e runs commands, -i writes files",
+        "gcc": "-wrapper runs a command, -o writes a file",
+        "make": "--eval runs commands",
+        "ffmpeg": "-i reads other files and URLs",
+        "convert": "-write writes files",
+        "7z": "-o chooses the destination folder",
+        "man": "-P runs a command",
+        "tcpdump": "-z runs a command",
+        "nmap": "--script runs code",
+        "mail": "-X and -C of sendmail read or write files"
+      },
+      "guard": "put \"--\" before the values that come from the user, and refuse values that start with \"-\""
+    },
+    {
+      "id": "environment-control",
+      "kind": "env_control",
+      "sink_kind": "environment",
+      "sinks": {
+        "php": [
+          "putenv"
+        ],
+        "python": [
+          "os.putenv"
+        ],
+        "go": [
+          "os.Setenv"
+        ],
+        "c": [
+          "setenv",
+          "putenv"
+        ],
+        "cpp": [
+          "setenv",
+          "putenv"
+        ],
+        "csharp": [
+          "Environment.SetEnvironmentVariable"
+        ],
+        "java": [
+          "Runtime.exec",
+          "Runtime.getRuntime.exec",
+          "*.getRuntime.exec"
+        ],
+        "kotlin": [
+          "Runtime.exec",
+          "Runtime.getRuntime.exec",
+          "*.getRuntime.exec"
+        ],
+        "rust": [
+          "*env.set_var",
+          "env::set_var"
+        ]
+      },
+      "arrays": [
+        "os.environ",
+        "process.env",
+        "ENV"
+      ],
+      "dangerous": [
+        "PATH",
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "LD_AUDIT",
+        "DYLD_INSERT_LIBRARIES",
+        "NODE_OPTIONS",
+        "PYTHONPATH",
+        "PYTHONSTARTUP",
+        "PERL5OPT",
+        "RUBYOPT",
+        "JAVA_TOOL_OPTIONS",
+        "BASH_ENV",
+        "ENV",
+        "SHELLOPTS",
+        "PROMPT_COMMAND",
+        "GIT_SSH_COMMAND",
+        "GIT_SSH",
+        "EDITOR",
+        "PAGER",
+        "IFS",
+        "HOSTALIASES",
+        "CLASSPATH"
+      ],
+      "guard": "never let the user choose the name of an environment variable, nor the value of PATH, LD_PRELOAD, NODE_OPTIONS and similar ones"
+    },
+    {
+      "id": "prompt-injection",
+      "kind": "prompt",
+      "sink_kind": "prompt",
+      "comment": "Data of the user placed in the SYSTEM / developer instructions of a language model.",
+      "guard": "keep the system prompt constant and pass the user's text only in a message with the user role; treat the answer of the model as untrusted"
+    },
+    {
+      "id": "trust-boundary",
+      "kind": "taint",
+      "sink_kind": "trust_boundary",
+      "zone": "any",
+      "advisory": "unvalidated input is stored in the session, which the rest of the application treats as trusted data",
+      "sinks": {
+        "java": [
+          "session.setAttribute",
+          "*.getSession.setAttribute",
+          "*.getSession.putValue",
+          "session.putValue",
+          "HttpSession.setAttribute"
+        ],
+        "kotlin": [
+          "session.setAttribute",
+          "*.getSession.setAttribute"
+        ],
+        "csharp": [
+          "*.Session.SetString"
+        ]
+      },
+      "arg": -1,
+      "guard": "validate the value before it enters the session"
     }
   ]
 }

@@ -5,8 +5,8 @@ Thank you for helping. Bug reports, false positives, false negatives and new lan
 ## Before you open a pull request
 
 - For a **false positive or a missed vulnerability**, open an issue with the smallest piece of code that
-  shows it, the command you ran and the output. If you can, add the case to `examples/testbed` and to
-  `tests/run_tests.py`.
+  shows it, the command you ran and the output. If you can, add the case to `tests/forms` or `tests/attacks`
+  (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 - Run the regression tests: `python3 tests/run_tests.py`. They must still pass.
 - Keep the engine deterministic: no network calls and no AI during the analysis.
 

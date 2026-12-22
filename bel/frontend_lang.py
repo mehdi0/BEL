@@ -74,7 +74,8 @@ STR_TYPES = re.compile(r"^(String|string|CharSequence|char\[\])\??$")
 TYPED = {"BinaryFormatter", "SoapFormatter", "NetDataContractSerializer", "LosFormatter", "ObjectStateFormatter",
          "JavaScriptSerializer", "XmlSerializer", "ObjectInputStream", "XMLDecoder", "XStream", "Yaml", "ScriptEngine",
          "ExpressionParser", "SpelExpressionParser", "DocumentBuilder", "SAXParser", "XmlDocument", "XmlReader",
-         "XPath", "ProcessBuilder"}
+         "XPath", "ProcessBuilder", "Runtime", "DirContext", "InitialDirContext", "LdapContext", "LdapTemplate", "InitialContext",
+         "JndiTemplate", "HttpSession", "ZipEntry", "ZipArchiveEntry", "TarArchiveEntry", "JarEntry", "ArchiveEntry"}
 JAVA_ROUTE = re.compile(r"^(Get|Post|Put|Delete|Patch|Request)Mapping$")
 CS_ROUTE = re.compile(r"^Http(Get|Post|Put|Delete|Patch|Head|Options)$")
 REQ_BOUND = re.compile(r"^(RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|ModelAttribute|"
@@ -85,6 +86,7 @@ NOT_BOUND = re.compile(r"^(FromServices|AuthenticationPrincipal|CurrentUser|Valu
 
 class Lower:
     def __init__(self, mod, path, lang, rel):
+        self.refs, self.n_rhs = {}, 0        # PHP references: name -> names of the same variable
         self.mod, self.path, self.lang, self.rel = mod, path, lang, rel
         self.tmp = 0
         self.class_methods = set()       # methods of the class being lowered (bare call -> self.m)
@@ -135,7 +137,7 @@ class Lower:
             o, f = _f(n, "object"), _f(n, "field")
             b = self.dotted(o)
             return f"{b}.{_t(f)}" if b and f is not None else None
-        if t == "member_access_expression":                         # C# a.b
+        if t == "member_access_expression" and self.lang == "csharp":      # C# a.b
             o, f = _f(n, "expression"), _f(n, "name")
             b = self.dotted(o)
             return f"{b}.{_t(f)}" if b and f is not None else None
@@ -155,6 +157,19 @@ class Lower:
         return None
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         if n is None:
             return ir.Const(0, None)
@@ -162,9 +177,9 @@ class Lower:
             return self._expr(n)
         except Unsupported as e:
             self.warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def args(self, an):
         out = []
@@ -240,7 +255,9 @@ class Lower:
         if obj_node.type in ("object_creation_expression",):
             ty = self.dotted(_f(obj_node, "type"))
             if ty and ty.split(".")[-1] in TYPED:
-                return ir.Call(L, f"{ty.split('.')[-1]}.{name}", [self.expr(obj_node)] + args)
+                an = _f(obj_node, "arguments")
+                plain = args and not (an is not None and an.named_children)       # new Yaml().load(x): x is the argument
+                return ir.Call(L, f"{ty.split('.')[-1]}.{name}", args if plain else [self.expr(obj_node)] + args)
         return ir.Call(L, f"__method__.{name}", [self.expr(obj_node)] + args)
 
     def _callee(self, n):
@@ -340,7 +357,7 @@ class Lower:
         if t in ("parenthesized_expression", "checked_expression", "await_expression", "non_null_expression",
                  "postfix_unary_expression") and n.named_children:
             if t == "postfix_unary_expression" and _t(n).endswith(("++", "--")):
-                return ir.Call(L, "__opaque__", [])
+                return self._step(n, L)
             return self.expr(n.named_children[0])
         if t in ("cast_expression",):
             ty = _t(_f(n, "type")).strip().lower() if _f(n, "type") is not None else ""
@@ -360,6 +377,8 @@ class Lower:
         if t in ("unary_expression", "prefix_unary_expression", "unary_op_expression"):
             op = _f(n, "operator")
             ops = _t(op) if op is not None else _t(n)[:1]
+            if _t(n)[:2] in ("++", "--"):
+                return self._step(n, L)
             arg = _f(n, "operand") or _f(n, "argument") or (n.named_children[-1] if n.named_children else None)
             if ops == "!":
                 return ir.UnOp(L, "not", self.expr(arg))
@@ -369,7 +388,7 @@ class Lower:
                 return self.expr(arg)
             return ir.Call(L, f"__op__{ops}", [self.expr(arg)])
         if t in ("update_expression",):
-            return ir.Call(L, "__opaque__", [])
+            return self._step(n, L)
         if t in ("ternary_expression", "conditional_expression"):
             c = _f(n, "condition")
             a = _f(n, "consequence") or _f(n, "body")
@@ -379,10 +398,10 @@ class Lower:
                 return ir.CondExpr(L, ea, ea, self.expr(b))
             return ir.CondExpr(L, self.expr(c), self.expr(a), self.expr(b))
         if t in ("assignment_expression", "augmented_assignment_expression", "reference_assignment_expression"):
-            return self.expr(_f(n, "right"))
+            return ir.as_expr(L, self._stmt_expr(n, L), self.expr(_f(n, "right")))
         if t in ("instanceof_expression", "is_expression", "is_pattern_expression", "as_expression"):
             kids = n.named_children
-            return self.expr(kids[0]) if t == "as_expression" and kids else ir.Call(L, "__opaque__", [])
+            return self.expr(kids[0]) if t == "as_expression" and kids else ir.Call(L, "__choice__", [])
         # ----- calls
         if t == "method_invocation":                                       # Java
             return self.call(L, _f(n, "object"), _t(_f(n, "name")), _f(n, "arguments"))
@@ -411,7 +430,31 @@ class Lower:
                 an = next((c for c in n.named_children if c.type == "arguments"), None)
                 nm = next((c for c in n.named_children if c.type in ("name", "qualified_name")), None)
                 ty = self.dotted(nm) if nm is not None else ty
-            return ir.Call(L, ty.split(".")[-1] if lang != "php" else ty.split(".")[-1], self.args(an))
+            ini = _f(n, "initializer") if lang == "csharp" else None
+            if ini is not None and not (an is not None and an.named_children):       # new List<T>{ a, b }, new Bean{ A = x }
+                vals, keys, plain = [], [], True
+                for c in ini.named_children:
+                    if c.type == "assignment_expression":
+                        lf = _f(c, "left")
+                        k = lf.named_children[0].named_children[0] if lf.type == "element_binding_expression" \
+                            and lf.named_children and lf.named_children[0].named_children else None
+                        keys.append("s:" + (self.string(k) if k is not None and "string" in k.type else _t(lf)))
+                        vals.append(self.expr(_f(c, "right")))
+                        plain = False
+                    elif c.type == "initializer_expression" and len(c.named_children) == 2:
+                        k, v = c.named_children
+                        keys.append("s:" + self.string(k) if "string" in k.type else None)
+                        vals.append(self.expr(v))
+                        plain = False
+                    else:
+                        keys.append(None)
+                        vals.append(self.expr(c))
+                if plain:
+                    return ir.ListLit(L, vals)
+                obj = ir.Call(L, "__obj__", vals)
+                obj.keys = keys
+                return obj
+            return ir.Call(L, ty.split(".")[-1], self.args(an))
         if t == "array_creation_expression" and lang == "php":                     # [ 'a' => $x, ... ]
             vals = []
             for el in n.named_children:
@@ -524,10 +567,40 @@ class Lower:
             return ir.ListLit(L, [])
         if lang == "php" and t in ("array_creation_expression",):
             return ir.ListLit(L, [])
+        if t in ("switch_expression", "match_expression"):          # a switch used as a value: one of its results
+            vals = []
+
+            def arms(x):
+                for c in x.named_children:
+                    if c.type == "switch_rule":                                  # Java: case 1 -> value;
+                        r = c.named_children[-1]
+                        if r.type == "expression_statement" and r.named_children:
+                            vals.append(self.expr(r.named_children[0]))
+                        elif r.type == "block":
+                            arms(r)
+                    elif c.type == "yield_statement" and c.named_children:
+                        vals.append(self.expr(c.named_children[-1]))
+                    elif c.type in ("match_conditional_expression", "match_default_expression"):   # PHP
+                        r = _f(c, "return_expression")
+                        if r is not None and r.type != "throw_expression":
+                            vals.append(self.expr(r))
+                    elif c.type == "switch_expression_arm" and c.named_children:  # C#
+                        if c.named_children[-1].type != "throw_expression":
+                            vals.append(self.expr(c.named_children[-1]))
+                    elif c.type not in LAMBDA_NODES:
+                        arms(c)
+            arms(n)
+            out = vals[-1] if vals else ir.Call(L, "__opaque__", [])
+            for v in reversed(vals[:-1]):
+                out = ir.CondExpr(L, ir.Call(L, "__choice__", []), v, out)
+            return out
+        if t == "tuple_expression":
+            return ir.ListLit(L, [self.expr(c.named_children[-1] if c.type == "argument" and c.named_children else c)
+                                  for c in n.named_children])
         if t in ("class_literal", "typeof_expression", "nameof_expression", "sizeof_expression", "default_expression",
-                 "method_reference", "switch_expression", "throw_expression", "with_expression", "query_expression",
+                 "method_reference", "throw_expression", "with_expression", "query_expression",
                  "anonymous_object_creation_expression", "tuple_expression", "range_expression", "ref_expression",
-                 "clone_expression", "match_expression", "list_literal", "dynamic_variable_name",
+                 "clone_expression", "list_literal", "dynamic_variable_name",
                  "object_creation_expression", "template_expression", "string_interpolation", "relational_pattern"):
             return ir.Call(L, "__opaque__", [])
         raise Unsupported(t)
@@ -549,7 +622,7 @@ class Lower:
             return self._stmt(n)
         except Unsupported as e:
             self.warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -648,7 +721,18 @@ class Lower:
                 orelse = self._php_else(alts)
             elif alt is not None:
                 orelse = self.block(alt.named_children[-1] if alt.type == "else_clause" and alt.named_children else alt)
-            return [ir.If(L, self.expr(cond), self.block(then), orelse)]
+            pre = []
+            todo = [cond] if cond is not None else []
+            while todo:                                          # if (o instanceof String s): s is o
+                c = todo.pop()
+                nm = _f(c, "name") if c.type == "instanceof_expression" else None
+                if nm is not None and _f(c, "left") is not None:
+                    pre.append(ir.Assign(L, ir.Name(L, _t(nm)), self.expr(_f(c, "left"))))
+                if c.type == "is_pattern_expression" and len(c.named_children) == 2 \
+                        and c.named_children[1].type == "declaration_pattern":
+                    pre.append(ir.Assign(L, ir.Name(L, _t(_f(c.named_children[1], "name"))), self.expr(c.named_children[0])))
+                todo += c.named_children
+            return pre + [ir.If(L, self.expr(cond), self.block(then), orelse)]
         if t == "while_statement":
             cond = _f(n, "condition")
             if cond is not None and cond.type == "parenthesized_expression" and cond.named_children:
@@ -718,11 +802,18 @@ class Lower:
                         nm, val = _f(r, "name"), _f(r, "value")
                         if nm is not None and val is not None:
                             out.append(ir.Assign(L, ir.Name(L, _t(nm)), self.expr(val)))
-            out += self.block(_f(n, "body") or next((c for c in n.named_children if c.type in ("block", "compound_statement")), None))
+            body = self.block(_f(n, "body") or next((c for c in n.named_children if c.type in ("block", "compound_statement")), None))
+            hs = []
+            for c in n.named_children:
+                if c.type != "catch_clause":
+                    continue
+                blk = _f(c, "body") or next((x for x in reversed(c.named_children) if x.type in ("block", "compound_statement")), None)
+                par = next((x for x in c.named_children if x.type in ("catch_formal_parameter", "catch_declaration", "variable_name")), None)
+                var = _f(c, "name") or (_f(par, "name") if par is not None else None) or (par if par is not None and par.type == "variable_name" else None)
+                hs.append((_t(var).lstrip("$") if var is not None else None, self.block(blk)))
             fin = next((c for c in n.named_children if c.type in ("finally_clause",)), None)
-            if fin is not None:
-                out += self.block(fin.named_children[-1] if fin.named_children else None)
-            return out
+            return out + ir.lower_try(L, body, hs, self.block(fin.named_children[-1]) if fin is not None and
+                                      fin.named_children else [])
         if t in ("switch_expression", "switch_statement"):
             val = _f(n, "condition") or _f(n, "value")
             if val is not None and val.type == "parenthesized_expression" and val.named_children:
@@ -742,6 +833,17 @@ class Lower:
                 else:
                     labels = [x for x in c.named_children if x.type in ("switch_label", "case_switch_label",
                                                                           "default_switch_label")]
+                    if not labels and c.type == "switch_section":            # C#: patterns are direct children
+                        pats = [x for x in c.named_children if x.type.endswith("_pattern")]
+                        kids = [x for x in c.named_children if x not in pats and x.type != "when_clause"]
+                        stmts = []
+                        for s in kids:
+                            if s.type != "break_statement":
+                                stmts += self.stmt(s)
+                        labs = [self.expr(p.named_children[0]) if p.type == "constant_pattern" and p.named_children else
+                                ir.Call(L, "__opaque__", []) for p in pats] or [None]
+                        groups.append((labs, stmts, True))
+                        continue
                     if not labels:
                         continue
                     labs = [None if "default" in _t(lab)[:8] else
@@ -786,14 +888,55 @@ class Lower:
         body = _f(first, "body") or (first.named_children[-1] if first.named_children else None)
         return [ir.If(_line(first), self.expr(cond), self.block(body), self._php_else(alts[1:]))]
 
+    def _destructure(self, left, val, L):
+        out, i = [], 0
+        for c in left.named_children:
+            if c.type == "comment":
+                continue
+            key, tgt = ir.Const(L, i), c
+            if c.type in ("array_element_initializer", "argument") and c.named_children:
+                tgt = c.named_children[-1]
+                if len(c.named_children) == 2:
+                    key = self.expr(c.named_children[0])
+            i += 1
+            if tgt.type in ("list_literal", "array_creation_expression", "tuple_expression"):
+                self.n_rhs += 1
+                nm = ir.Name(L, f"__rhs{self.n_rhs}")
+                out += [ir.Assign(L, nm, ir.Index(L, val, key, "js"))] + self._destructure(tgt, nm, L)
+                continue
+            x = self.assign_target(tgt)
+            if x is not None:
+                out.append(ir.Assign(L, x, ir.Index(L, val, key, "js")))
+        return out
+
+    def _step(self, n, L):
+        """i++ / ++i inside an expression"""
+        tgt = self.assign_target(n.named_children[0]) if n.named_children else None
+        if tgt is None:
+            return ir.Call(L, "__opaque__", [])
+        return ir.step_expr(L, tgt, "+" if "++" in _t(n) else "-", _t(n)[:2] in ("++", "--"))
+
     def _stmt_expr(self, e, L):
         t = e.type
         if t in ("assignment_expression", "reference_assignment_expression"):
             left, right = _f(e, "left"), _f(e, "right")
-            if left is not None and left.type in ("list_literal", "array_creation_expression", "tuple_expression"):
-                return [ir.ExprStmt(L, self.expr(right))]
+            if left is not None and left.type == "declaration_expression":           # var (a, b) = v;
+                left = next((c for c in left.named_children if c.type == "parenthesized_variable_designation"), left)
+            if left is not None and left.type in ("list_literal", "array_creation_expression", "tuple_expression",
+                                                  "parenthesized_variable_designation"):
+                self.n_rhs = getattr(self, "n_rhs", 0) + 1       # [$a, "k" => $b] = v;  (a, b) = v;
+                tmp = ir.Name(L, f"__rhs{self.n_rhs}")
+                return [ir.Assign(L, tmp, self.expr(right))] + self._destructure(left, tmp, L)
             if right is not None and right.type in ("lambda_expression", "anonymous_function", "arrow_function"):
-                return []
+                tgt = self.assign_target(left)
+                return [ir.Assign(L, tgt, self.expr(right))] if isinstance(tgt, ir.Name) else []
+            if t == "reference_assignment_expression":           # $r = &$x: two names of one variable
+                a_, b_ = self.assign_target(left), self.assign_target(right)
+                if isinstance(a_, ir.Name) and isinstance(b_, ir.Name):
+                    self.refs.setdefault(a_.id, set()).add(b_.id)
+                    self.refs.setdefault(b_.id, set()).add(a_.id)
+            if left is not None and left.type == "dynamic_variable_name":
+                return [ir.ExprStmt(L, ir.Call(L, "extract", [self.expr(right)]))]   # $$name = v: any variable
             op = _f(e, "operator")
             ops = _t(op) if op is not None else "="
             tgt = self.assign_target(left)
@@ -812,7 +955,13 @@ class Lower:
                 return [ir.Assign(L, tgt, ir.CondExpr(L, el, el, self.expr(right)))]
             if ops != "=":
                 return [ir.Assign(L, tgt, ir.Call(L, "__opaque__", [self.expr(left), self.expr(right)]))]
-            return [ir.Assign(L, tgt, self.expr(right))]
+            out = [ir.Assign(L, tgt, self.expr(right))]
+            if isinstance(tgt, ir.Name):
+                out += [ir.Assign(L, ir.Name(L, r), tgt) for r in sorted(self.refs.get(tgt.id, ()))]
+            elif self.lang == "php" and isinstance(tgt.base, ir.Name) and tgt.base.id == "GLOBALS" \
+                    and isinstance(tgt.index, ir.Const):
+                out.append(ir.Assign(L, ir.Name(L, str(tgt.index.value)), self.expr(right)))
+            return out
         if t == "augmented_assignment_expression":
             left, right = _f(e, "left"), _f(e, "right")
             ops = _t(_f(e, "operator"))
@@ -910,7 +1059,10 @@ class Lower:
                 kind = "int"
             elif STR_TYPES.match(ty):
                 kind = "str"
-            ps.append(ir.Param(name, kind))
+            ps.append(ir.Param(name, kind, rest=p.type in ("spread_parameter", "variadic_parameter")))
+            if self.lang == "php" and any(c.type in ("reference_modifier", "&") for c in p.children) or \
+                    self.lang == "csharp" and any(c.type == "modifier" and _t(c) in ("out", "ref") for c in p.children):
+                ps[-1].byref = True
         return ps
 
     def function(self, node, name, cls=None, decorators=(), qual=None, entry_kind="plain", body=None):
@@ -919,7 +1071,8 @@ class Lower:
         ps = self.params(node, entry_kind) if node is not None else []
         if body is None:
             body = _f(node, "body")
-        if body is not None and body.type in ("arrow_expression_clause", "expression_body") or \
+        if body is not None and (body.type in ("arrow_expression_clause", "expression_body") or
+                                 node.type == "arrow_function" and body.type != "compound_statement") or \
                 (body is not None and self.lang == "java" and node.type == "lambda_expression" and body.type != "block"):
             inner = body.named_children[0] if body.type in ("arrow_expression_clause",) and body.named_children else body
             stmts = [ir.Return(_line(body), self.expr(inner))]
@@ -947,6 +1100,68 @@ def _route_path(decos):
         if JAVA_ROUTE.match(d) or CS_ROUTE.match(d):
             return d, ""
     return None
+
+
+_DATA_TYPE = re.compile(r"^(String|string|char|Object|object|byte|\w*(Map|List|Set|Queue|Deque|Collection|Dictionary|"
+                        r"Builder|Buffer|Stack|Vector|Properties|Optional))\b|\[\]")
+
+
+def _qualify_fields(members, methods):
+    """Java and C# name a field without `this.`: in the methods of the class, `name` becomes `self.name` when it is a
+    field and not a local variable or a parameter. Calls on a field (repo.find(x)) are renamed only for plain data."""
+    fields = {}
+    for m in members:
+        if m.type not in ("field_declaration", "property_declaration"):
+            continue
+        ty = _f(m, "type")
+        holder = next((c for c in m.named_children if c.type == "variable_declaration"), None)
+        if holder is not None:
+            ty = _f(holder, "type") or ty
+        for d in (holder or m).named_children:
+            if d.type == "variable_declarator":
+                nm = _f(d, "name") or next((c for c in d.named_children if c.type == "identifier"), None)
+                if nm is not None:
+                    fields[_t(nm)] = _t(ty) if ty is not None else ""
+        if m.type == "property_declaration" and _f(m, "name") is not None:
+            fields[_t(_f(m, "name"))] = _t(ty) if ty is not None else ""
+    if not fields:
+        return
+    for m in members:
+        nm = _f(m, "name")
+        if m.type not in ("method_declaration", "constructor_declaration") or nm is None:
+            continue
+        fn = methods.get("__init__" if m.type == "constructor_declaration" else _t(nm))
+        if fn is None:
+            continue
+        local, todo = {p.name for p in fn.params}, [m]
+        while todo:
+            x = todo.pop()
+            if x.type in ("variable_declarator", "catch_formal_parameter", "enhanced_for_statement", "resource",
+                          "instanceof_expression", "foreach_statement", "catch_declaration", "lambda_expression"):
+                for f in ("name", "left", "parameters"):
+                    if _f(x, f) is not None:
+                        local |= set(re.findall(r"\w+", _t(_f(x, f))))
+                if x.type == "variable_declarator" and _f(x, "name") is None and x.named_children:
+                    local.add(_t(x.named_children[0]))
+            todo += x.named_children
+        names = set(fields) - local
+
+        def walk(y):
+            if isinstance(y, (list, tuple)):
+                for z in y:
+                    walk(z)
+            elif isinstance(y, dict):
+                for z in y.values():
+                    walk(z)
+            elif hasattr(y, "__dataclass_fields__"):
+                if isinstance(y, ir.Name) and y.id.split(".")[0] in names:
+                    y.id = "self." + y.id
+                elif isinstance(y, ir.Call) and "." in y.func and y.func.split(".")[0] in names \
+                        and _DATA_TYPE.search(fields[y.func.split(".")[0]]):
+                    y.func = "self." + y.func
+                for k in y.__dataclass_fields__:
+                    walk(getattr(y, k))
+        walk(fn.body)
 
 
 def parse_lang_into(mod, path, lang, root=""):
@@ -1036,7 +1251,9 @@ def parse_lang_into(mod, path, lang, root=""):
             decos += [d for d in cdecos if d not in decos]
             qual = f"{label} -> {cname}.{mname}" if entry_kind == "route" else f"{cname}.{mname}"
             fn = low.function(m, mname, cname, decos, qual, entry_kind)
-            methods[mname] = fn
+            fn.static = lang in ("java", "csharp") and any(
+                "static" in _t(c).split() for c in m.children if c.type in ("modifiers", "modifier"))
+            ir.add_method(methods, mname, fn)
             visit_inner(m, cname)
         if fields:
             init = methods.get("__init__")
@@ -1045,6 +1262,8 @@ def parse_lang_into(mod, path, lang, root=""):
                                                   qualname=f"{cname}.__init__")
             else:
                 init.body = fields + init.body
+        if lang in ("java", "csharp"):
+            _qualify_fields(members, methods)
         key = cname if cname not in mod.classes else f"{rel}:{cname}"
         mod.classes[key] = methods
         low.class_methods = set()
@@ -1054,6 +1273,7 @@ def parse_lang_into(mod, path, lang, root=""):
         for c in n.named_children:
             if c.type in LAMBDA_NODES:
                 fn = low.function(c, f"<anon>@{rel}:{_line(c)}", None, (), None, "plain")
+                fn.nested = True
                 add_function(fn)
             if c.type in CLASS_NODES:
                 visit_class(c)

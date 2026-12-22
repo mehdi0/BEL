@@ -80,6 +80,7 @@ class Unsupported(Exception):
 
 class Lower:
     def __init__(self, mod, path, rel):
+        self.this = "self"
         self.mod, self.path, self.rel, self.tmp = mod, path, rel, 0
 
     def warn(self, n, what):
@@ -159,7 +160,7 @@ class Lower:
         if t == "identifier":
             return _t(n)
         if t == "this_expression":
-            return "self"
+            return self.this
         if t == "navigation_expression":
             kids = n.named_children
             if len(kids) < 2:
@@ -180,6 +181,19 @@ class Lower:
         return None
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         if n is None:
             return ir.Const(0, None)
@@ -187,9 +201,9 @@ class Lower:
             return self._expr(n)
         except Unsupported as e:
             self.warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def args(self, n):
         """value_arguments -> list of IR expressions (the trailing lambda is not an argument value)."""
@@ -236,7 +250,7 @@ class Lower:
         if t == "null_literal":
             return ir.Const(L, None)
         if t == "this_expression":
-            return ir.Name(L, "self")
+            return ir.Name(L, self.this)
         if t == "parenthesized_expression" and n.named_children:
             return self.expr(n.named_children[0])
         if t == "navigation_expression":
@@ -329,15 +343,49 @@ class Lower:
             return ir.Const(0, None)
         if n.type in ("block", "control_structure_body", "statements"):
             kids = [c for c in n.named_children if not c.type.endswith("comment")]
-            return self.value_of(kids[-1]) if kids else ir.Const(_line(n), None)
+            if not kids:
+                return ir.Const(_line(n), None)
+            pre = [s for c in kids[:-1] for s in self.stmt(c)]
+            return ir.Do(_line(n), pre, self.value_of(kids[-1])) if pre else self.value_of(kids[-1])
         return self.expr(n)
+
+    def _when_subject(self, subj, L):
+        """(statements, expression) of when (x) / when (val x = f())"""
+        if subj is None or not subj.named_children:
+            return [], None
+        v = self.expr(subj.named_children[-1])
+        d = subj.named_children[0]
+        if d.type == "variable_declaration" and d.named_children and len(subj.named_children) > 1:
+            nm = ir.Name(L, _t(d.named_children[0]))
+            return [ir.Assign(L, nm, v)], nm
+        return [], v
+
+    def _scope_function(self, recv, meth, lam, L):
+        """x.let { }, x.also { }, x.apply { }, x.run { }: the block runs once, with x as `it` / its parameter"""
+        ps = next((c for c in lam.named_children if c.type == "lambda_parameters"), None)
+        kids = [c for c in lam.named_children if c.type != "lambda_parameters" and not c.type.endswith("comment")]
+        kids = [c for k in kids for c in (k.named_children if k.type == "statements" else [k])]
+        nm = "it"
+        if ps is not None and ps.named_children and ps.named_children[0].type == "variable_declaration":
+            nm = _t(ps.named_children[0].named_children[0])
+        val = self.expr(recv)
+        tmp = ir.Name(L, self.fresh("__scope"))
+        pre = [ir.Assign(L, tmp, val), ir.Assign(L, ir.Name(L, nm), tmp)]
+        saved = self.this
+        if meth in ("apply", "run"):
+            self.this = tmp.id
+        try:
+            if meth in ("also", "apply"):
+                return ir.Do(L, pre + [s for c in kids for s in self.stmt(c)], tmp)
+            return ir.Do(L, pre + [s for c in kids[:-1] for s in self.stmt(c)],
+                         self.value_of(kids[-1]) if kids else ir.Const(L, None))
+        finally:
+            self.this = saved
 
     def when_value(self, n):
         L = _line(n)
         subj = next((c for c in n.named_children if c.type == "when_subject"), None)
-        sv = None
-        if subj is not None and subj.named_children:
-            sv = self.expr(subj.named_children[-1])
+        before, sv = self._when_subject(subj, L)
         out = ir.Const(L, None)
         for entry in reversed([c for c in n.named_children if c.type == "when_entry"]):
             conds = [c for i, c in enumerate(entry.children) if entry.field_name_for_child(i) == "condition"]
@@ -348,7 +396,7 @@ class Lower:
                 out = val
                 continue
             out = ir.CondExpr(L, self.when_cond(sv, conds, L), val, out)
-        return out
+        return ir.Do(L, before, out) if before else out
 
     def when_cond(self, sv, conds, L):
         cs = []
@@ -373,6 +421,9 @@ class Lower:
             recv, meth = fn.named_children[0], _t(fn.named_children[-1])
             if meth in INT_CONV:
                 return ir.Call(L, "int", [self.expr(recv)])
+            if meth in ("let", "also", "apply", "run") and lam is not None and lam.named_children \
+                    and lam.named_children[-1].type == "lambda_literal":
+                return self._scope_function(recv, meth, lam.named_children[-1], L)
             if meth in TRANSPARENT and not args:
                 return self.expr(recv)
             if meth in ("lowercase", "uppercase", "trim", "toLowerCase", "toUpperCase") and not args:
@@ -432,7 +483,7 @@ class Lower:
             return self._stmt(n)
         except Unsupported as e:
             self.warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -523,7 +574,7 @@ class Lower:
             return [ir.If(L, cond, then, orelse)]
         if t == "when_expression":
             subj = next((c for c in n.named_children if c.type == "when_subject"), None)
-            sv = self.expr(subj.named_children[-1]) if subj is not None and subj.named_children else None
+            before, sv = self._when_subject(subj, L)
             out = []
             for entry in reversed([c for c in n.named_children if c.type == "when_entry"]):
                 conds = [c for i, c in enumerate(entry.children) if entry.field_name_for_child(i) == "condition"]
@@ -536,7 +587,7 @@ class Lower:
                     out = stmts
                     continue
                 out = [ir.If(L, self.when_cond(sv, conds, L), stmts, out)]
-            return out
+            return before + out
         if t == "for_statement":
             vd = next((c for c in n.named_children if c.type in ("variable_declaration", "multi_variable_declaration")), None)
             rest = [c for c in n.named_children if c is not vd and c.type not in ("annotation",)]
@@ -562,11 +613,12 @@ class Lower:
         if t == "try_expression":
             out = []
             blk = next((c for c in n.named_children if c.type == "block"), None)
-            out += self.block(blk)
+            hs = [(_t(c.named_children[0]) if c.named_children and c.named_children[0].type == "identifier" else None,
+                   self.block(next((x for x in c.named_children if x.type == "block"), None)))
+                  for c in n.named_children if c.type == "catch_block"]
             fin = next((c for c in n.named_children if c.type == "finally_block"), None)
-            if fin is not None:
-                out += self.block(next((c for c in fin.named_children if c.type == "block"), None))
-            return out
+            return ir.lower_try(L, self.block(blk), hs, self.block(next(
+                (c for c in fin.named_children if c.type == "block"), None)) if fin is not None else [])
         if t == "call_expression" and n.named_children and n.named_children[0].type == "identifier" \
                 and _t(n.named_children[0]) in ("require", "check", "requireNotNull", "checkNotNull"):
             argn = next((c for c in n.named_children if c.type == "value_arguments"), None)
@@ -674,7 +726,7 @@ class Lower:
             return [ir.If(L, self.expr(cnode), then, orelse)]
         if n.type == "when_expression":
             subj = next((c for c in n.named_children if c.type == "when_subject"), None)
-            sv = self.expr(subj.named_children[-1]) if subj is not None and subj.named_children else None
+            before, sv = self._when_subject(subj, L)
             out = [ir.Return(L, None)]
             for entry in reversed([c for c in n.named_children if c.type == "when_entry"]):
                 conds = [c for i, c in enumerate(entry.children) if entry.field_name_for_child(i) == "condition"]
@@ -682,7 +734,7 @@ class Lower:
                         and not c.type.endswith("comment")]
                 stmts = self.tail(body[-1]) if body else [ir.Return(L, None)]
                 out = stmts if not conds else [ir.If(L, self.when_cond(sv, conds, L), stmts, out)]
-            return out
+            return before + out
         if n.type == "try_expression":
             blk = next((c for c in n.named_children if c.type == "block"), None)
             return self.tail(blk) if blk is not None else [ir.Return(L, None)]
@@ -772,7 +824,7 @@ def parse_kotlin_into(mod, path, root=""):
                 decos += [d for d in cdecos if d not in decos and not d.startswith(("RestController", "Controller",
                                                                                      "RequestMapping"))]
                 qual = f"{cname}.{mname}"
-            methods[mname] = low.function(m, mname, cname, decos, qual, route is not None)
+            ir.add_method(methods, mname, low.function(m, mname, cname, decos, qual, route is not None))
             ktor_routes(m, [], "")
         for f in fields:
             if isinstance(f, ir.Assign) and isinstance(f.target, ir.Name) and not f.target.id.startswith("self."):

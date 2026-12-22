@@ -85,6 +85,8 @@ def _unescape(s: str) -> str:
 
 class _Lower:
     def __init__(self, line_map, path, warnings):
+        self.ptrs = set()
+        self.addr, self.deref = {}, set()
         self.map = line_map          # line in the parsed text -> line in the original file
         self.path = path
         self.w = warnings
@@ -99,6 +101,16 @@ class _Lower:
 
     def _opaque(self, n, args=()):
         return ir.Call(self.ln(n), "__opaque__", list(args))
+
+    def _unknown(self, n):
+        """A construct the front end does not support: keep its sub-expressions (their taint, the sinks inside)."""
+        ops = []
+        for _, c in (n.children() if hasattr(n, "children") else []):
+            try:
+                ops.append(self.expr(c))
+            except Exception:
+                pass
+        return ir.Call(self.ln(n), "__unknown__", ops)
 
     # ------------------------------------------------------------ expressions
     def expr(self, n):
@@ -135,7 +147,9 @@ class _Lower:
                 return ir.Compare(L, op, self.expr(n.left), self.expr(n.right))
             if op in ("+", "-", "*", "/", "%"):
                 return ir.BinOp(L, op, self.expr(n.left), self.expr(n.right))
-            # bitwise operations and shifts: opaque value inheriting the taint
+            bit = {"<<": "__shl__", ">>": "__shr__", "&": "__band__", "|": "__bor__", "^": "__bxor__"}.get(op)
+            if bit:                         # shifts and bitwise operators: modelled in engine._bitop
+                return ir.Call(L, bit, [self.expr(n.left), self.expr(n.right)])
             return self._opaque(n, [self.expr(n.left), self.expr(n.right)])
         if isinstance(n, c_ast.UnaryOp):
             if n.op == "!":
@@ -147,7 +161,10 @@ class _Lower:
             if n.op in ("&", "*", "+"):
                 return self.expr(n.expr)          # pointers: approximation
             if n.op in ("p++", "++", "p--", "--"):
-                return self.expr(n.expr)
+                tgt = self.expr(n.expr)
+                if isinstance(tgt, (ir.Name, ir.Index)) and not self._pointer(n.expr):
+                    return ir.step_expr(L, tgt, "+" if "+" in n.op else "-", n.op in ("++", "--"))
+                return tgt
             return self._opaque(n, [self.expr(n.expr)])
         if isinstance(n, c_ast.FuncCall):
             name = n.name.name if isinstance(n.name, c_ast.ID) else (self._dotted(n.name) or "__opaque__")
@@ -159,12 +176,14 @@ class _Lower:
             return ir.CondExpr(L, self.expr(n.cond), self.expr(n.iftrue), self.expr(n.iffalse))
         if isinstance(n, c_ast.Assignment):
             # assignment used as an expression: (x = f()) != 0
-            return self.expr(n.rvalue)
+            return ir.as_expr(L, self.stmt(n))
         if isinstance(n, c_ast.ExprList):
+            if len(n.exprs or []) > 1:                       # (a, b): a for its effects, then b
+                return ir.Do(L, [s for x in n.exprs[:-1] for s in self.block(x)], self.expr(n.exprs[-1]))
             return self.expr(n.exprs[-1]) if n.exprs else self._opaque(n)
         if isinstance(n, c_ast.Typename):
             return ir.Const(L, 8)
-        return self._opaque(n)
+        return self._unknown(n)
 
     def _dotted(self, n):
         if isinstance(n, c_ast.ID):
@@ -202,20 +221,44 @@ class _Lower:
                 out.append(ir.Decl(L, d.name, kind, size))
             return out
         if isinstance(t, c_ast.PtrDecl):
+            self.ptrs.add(d.name)
             out.append(ir.Decl(L, d.name, "str"))
         else:
             names = t.type.names if isinstance(t, c_ast.TypeDecl) and hasattr(t.type, "names") else []
             out.append(ir.Decl(L, d.name, "int", None, ir.c_int_type(names)))
         if d.init is not None and not isinstance(d.init, c_ast.InitList):
             out.append(ir.Assign(L, ir.Name(L, d.name), self.expr(d.init)))
+            if isinstance(d.init, c_ast.UnaryOp) and d.init.op == "&":
+                self.point(d.name, d.init.expr)
         return out
+
+    def _pointer(self, n):
+        return isinstance(n, c_ast.ID) and n.name in self.ptrs or isinstance(n, c_ast.UnaryOp)
+
+    # pointers to variables of the function: p = &x, then *p = v (or p->a = v) also changes x
+    def point(self, name, target):
+        x = self._dotted(target)
+        if x and x != name:
+            self.addr[name] = x
+
+    def pointee(self, lvalue, tgt, val, L):
+        if not isinstance(tgt, ir.Name):
+            return []
+        if isinstance(lvalue, c_ast.UnaryOp) and lvalue.op == "*":
+            self.deref.add(tgt.id)
+            if tgt.id in self.addr:
+                return [ir.Assign(L, ir.Name(L, self.addr[tgt.id]), val)]
+        root, _, rest = tgt.id.partition(".")
+        if rest and root in self.addr:
+            return [ir.Assign(L, ir.Name(L, f"{self.addr[root]}.{rest}"), val)]
+        return []
 
     def block(self, n) -> list:
         try:
             return self.stmt(n)
         except Exception as e:                      # an odd construct does not stop everything
             self._warn(n, f"unsupported statement: {type(e).__name__}")
-            return []
+            return [ir.ExprStmt(self.ln(n), ir.Call(self.ln(n), "__unknown_stmt__", []))]
 
     def stmt(self, n) -> list:
         L = self.ln(n)
@@ -240,8 +283,10 @@ class _Lower:
                 op = n.op[:-1]
                 val = ir.BinOp(L, op, tgt, val) if op in ("+", "-", "*", "/", "%") \
                     else ir.Call(L, "__opaque__", [tgt, val])
+            if n.op == "=" and isinstance(tgt, ir.Name) and isinstance(n.rvalue, c_ast.UnaryOp) and n.rvalue.op == "&":
+                self.point(tgt.id, n.rvalue.expr)
             if isinstance(tgt, (ir.Name, ir.Index)):
-                return [ir.Assign(L, tgt, val)]
+                return [ir.Assign(L, tgt, val)] + self.pointee(n.lvalue, tgt, val, L)
             return [ir.ExprStmt(L, val)]
         if isinstance(n, c_ast.UnaryOp) and n.op in ("p++", "++", "p--", "--"):
             tgt = self.expr(n.expr)
@@ -285,7 +330,8 @@ class _Lower:
                           c_ast.Constant, c_ast.StructRef, c_ast.ArrayRef)):
             return [ir.ExprStmt(L, self.expr(n))]
         self._warn(n, f"unsupported statement: {type(n).__name__}")
-        return []
+        u = self._unknown(n)
+        return [ir.ExprStmt(L, ir.Call(L, "__unknown_stmt__", u.args))]
 
     def _continue_to(self, body, nxt):
         """In a for loop, 'continue' must also run the increment."""
@@ -344,7 +390,11 @@ class _Lower:
                 kind = "int"
             names = t.type.names if isinstance(t, c_ast.TypeDecl) and hasattr(t.type, "names") else []
             params.append(ir.Param(p.name, kind, ir.c_int_type(names) if kind == "int" else ""))
+        self.addr, self.deref = {}, set()
+        self.ptrs = {p.name for p in params if p.kind in ("str", "argv")}
         body = self.block(fd.body)
+        for p in params:
+            p.byref = p.name in self.deref               # *p = v on a parameter: the caller's &x changes
         return ir.Function(decl.name, params, body, self.ln(fd), file=self.path, qualname=decl.name)
 
 

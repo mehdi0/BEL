@@ -153,6 +153,19 @@ class Lower:
         return None
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         if n is None:
             return ir.Const(0, None)
@@ -160,9 +173,9 @@ class Lower:
             return self._expr(n)
         except Unsupported as e:
             self.warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def arglist(self, an):
         """argument_list -> (positional args, {keyword: value})"""
@@ -286,18 +299,28 @@ class Lower:
         if t == "range":
             return ir.Call(L, "__opaque__", [])
         if t in ("assignment", "operator_assignment"):
-            return ir.Call(L, "__opaque__", [])
+            return ir.as_expr(L, self._stmt(n), self.expr(_f(n, "right")))
         if t in ("yield", "super", "return", "next", "break", "redo", "retry"):
             return ir.Call(L, "__opaque__", [])
-        if t in ("case", "begin", "while", "until", "for"):
-            return ir.Call(L, "__opaque__", [])
+        if t == "case":
+            vals = [self.last_value(_f(w, "body")) for w in n.named_children if w.type == "when"] + \
+                   [self.last_value(w) for w in n.named_children if w.type == "else"]
+            out = vals[-1] if vals else ir.Call(L, "__opaque__", [])
+            for v in reversed(vals[:-1]):
+                out = ir.CondExpr(L, ir.Call(L, "__choice__", []), v, out)
+            return out
+        if t in ("begin", "while", "until", "for"):
+            return self.last_value(n) if t == "begin" else ir.Call(L, "__opaque__", [])
         raise Unsupported(t)
 
     def last_value(self, n):
         if n is None:
             return ir.Const(0, None)
         kids = [c for c in n.named_children if c.type != "comment"]
-        return self.expr(kids[-1]) if kids else ir.Const(_line(n), None)
+        if not kids:
+            return ir.Const(_line(n), None)
+        pre = [s for c in kids[:-1] for s in self.stmt(c)] if n.type in ("then", "else", "begin", "body_statement") else []
+        return ir.Do(_line(n), pre, self.expr(kids[-1])) if pre else self.expr(kids[-1])
 
     def call(self, n, L):
         recv = _f(n, "receiver")
@@ -387,7 +410,14 @@ class Lower:
                 if c.type in ("rescue", "ensure", "block_parameters", "exceptions", "exception_variable"):
                     continue
                 out += self.stmt(c)
-            return out
+            hs = []
+            for c in n.named_children:
+                if c.type == "rescue":
+                    v = _f(c, "variable")
+                    v = v.named_children[0] if v is not None and v.named_children else None
+                    hs.append((_t(v) if v is not None and v.type == "identifier" else None, self.block(_f(c, "body"))))
+            ens = next((c for c in n.named_children if c.type == "ensure"), None) if n.type != "begin" else None
+            return ir.lower_try(_line(n), out, hs, self.block(ens) if ens is not None else [])
         return self.stmt(n)
 
     def stmt(self, n):
@@ -395,7 +425,7 @@ class Lower:
             return self._stmt(n)
         except Unsupported as e:
             self.warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -429,6 +459,12 @@ class Lower:
             if left is not None and left.type in ("left_assignment_list", "destructured_left_assignment"):
                 out = []
                 rv = right.named_children if right is not None and right.type == "right_assignment_list" else None
+                if rv is not None:                              # a, b = b, a: read everything, then assign
+                    tmps = [ir.Name(L, self.fresh("__rhs")) for _ in rv]
+                    out = [ir.Assign(L, nm, self.expr(x)) for nm, x in zip(tmps, rv)]
+                    return out + [ir.Assign(L, tg, tmps[i])
+                                  for i, tg in enumerate([self.target(x) for x in left.named_children])
+                                  if tg is not None and i < len(tmps)]
                 for i, x in enumerate(left.named_children):
                     tg = self.target(x)
                     if tg is None:

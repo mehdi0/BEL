@@ -25,6 +25,8 @@ if ($LASTEXITCODE -ne 0) { throw "pyinstaller failed" }
 .\dist\bel.exe --version
 .\dist\bel.exe analyze examples\webapp --fail-on never | Out-File packaging\work\smoke.txt -Encoding utf8
 if (-not (Select-String -Path packaging\work\smoke.txt -Pattern "VERDICT: VULNERABLE" -Quiet)) { throw "smoke test failed" }
+packaging\.venv\Scripts\python packaging\smoke_web.py dist\bel.exe
+if ($LASTEXITCODE -ne 0) { throw "web smoke test failed" }
 
 New-Item -ItemType Directory -Force -Path "dist\$name" | Out-Null
 Copy-Item dist\bel.exe, README.md, LICENSE.md, COMMERCIAL.md, THIRD_PARTY_NOTICES.md "dist\$name\"

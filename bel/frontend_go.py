@@ -78,6 +78,7 @@ def _verb_fmt(fmt, args, L):
 class Lower:
     def __init__(self, mod, path, rel):
         self.mod, self.path, self.rel, self.tmp = mod, path, rel, 0
+        self.addr = {}                      # p := &x: pointer -> variable
 
     def warn(self, n, what):
         self.mod.warnings.append((self.path, _line(n), what))
@@ -121,6 +122,19 @@ class Lower:
         return None
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         if n is None:
             return ir.Const(0, None)
@@ -128,9 +142,9 @@ class Lower:
             return self._expr(n)
         except Unsupported as e:
             self.warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def args(self, an):
         if an is None:
@@ -190,7 +204,7 @@ class Lower:
             if op in ("&", "*", "+"):
                 return self.expr(arg)
             if op == "<-":
-                return ir.Call(L, "__opaque__", [])
+                return ir.Call(L, "__opaque__", [self.expr(arg)])
             return ir.Call(L, f"__op__{op}", [self.expr(arg)])
         if t == "index_expression":
             return ir.Index(L, self.expr(_f(n, "operand")), self.expr(_f(n, "index")), "managed")
@@ -224,7 +238,7 @@ class Lower:
                 return ir.ListLit(L, vals)
             return ir.Call(L, "__obj__", vals)
         if t == "func_literal":
-            return ir.Name(L, f"__fnref__:<anon>@{self.rel}:{L}")
+            return ir.Name(L, "__fnref__:" + self.literal(n))
         if t == "call_expression":
             return self.call(n, L)
         raise Unsupported(t)
@@ -263,7 +277,7 @@ class Lower:
         if fn is not None and fn.type == "selector_expression":
             return ir.Call(L, f"__method__.{_t(_f(fn, 'field'))}", [self.expr(_f(fn, "operand"))] + args)
         if fn is not None and fn.type == "func_literal":
-            return ir.Call(L, "__opaque__", args)
+            return ir.Call(L, "__opaque__", [self.expr(fn)] + args)
         return ir.Call(L, "__opaque__", [self.expr(fn)] + args)
 
     # ------------------------------------------------------------------ statements
@@ -287,7 +301,7 @@ class Lower:
             return self._stmt(n)
         except Unsupported as e:
             self.warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -312,9 +326,18 @@ class Lower:
         out = []
         if len(rights) == 1 and len(lefts) > 1:
             r = rights[0]
-            if r is not None and r.type == "func_literal":
-                return []
             val = self.expr(r)
+            if r is not None and r.type == "call_expression":          # a, b, err := f(x)
+                tmp = ir.Name(L, self.fresh("__rhs"))
+                out.append(ir.Assign(L, tmp, val))
+                for i, x in enumerate(lefts):
+                    tg = self.target(x)
+                    if tg is None:
+                        continue
+                    flag = i > 0 and isinstance(tg, ir.Name) and re.search(r"(?i)^(err|ok|found|exists)|err$", tg.id)
+                    out.append(ir.Assign(L, tg, ir.Call(L, "__opaque__", []) if flag else
+                                         ir.Index(L, tmp, ir.Const(L, i), "js") if i else ir.Call(L, "__first__", [tmp])))
+                return out
             tgt = self.target(lefts[0])
             if r is not None and r.type == "index_expression":         # v, ok := m[k]
                 pass
@@ -327,11 +350,19 @@ class Lower:
                 if tg is not None:
                     out.append(ir.Assign(L, tg, ir.Call(L, "__opaque__", [])))
             return out
-        for lft, r in zip(lefts, rights):
-            if r is not None and r.type == "func_literal":
-                continue
+        vals = [self.expr(r) if r is not None else None for r in rights]
+        if len(lefts) > 1:                                             # a, b = b, a: read everything, then assign
+            tmps = [ir.Name(L, self.fresh("__rhs")) for _ in vals]
+            out += [ir.Assign(L, nm, v) for nm, v in zip(tmps, vals)]
+            vals = tmps
+        for lft, r, val in zip(lefts, rights, vals):
             tgt = self.target(lft)
-            val = self.expr(r)
+            if r is not None and r.type == "unary_expression" and _t(_f(r, "operator")) == "&" and isinstance(tgt, ir.Name):
+                x = self.dotted(_f(r, "operand"))
+                if x:
+                    self.addr[tgt.id] = x                              # p := &x
+            if lft is not None and lft.type == "unary_expression" and isinstance(tgt, ir.Name) and tgt.id in self.addr:
+                out.append(ir.Assign(L, ir.Name(L, self.addr[tgt.id]), val))      # *p = v
             if op in ("+=", "-=", "*=", "/=", "%="):
                 val = ir.BinOp(L, op[0], self.expr(lft), val)
             if tgt is None:
@@ -344,10 +375,14 @@ class Lower:
         L, t = _line(n), n.type
         if t in ("comment", "empty_statement", "type_declaration", "const_declaration", "import_declaration",
                  "package_clause", "function_declaration", "method_declaration", "labeled_statement",
-                 "goto_statement", "fallthrough_statement", "send_statement"):
+                 "goto_statement", "fallthrough_statement"):
             if t == "labeled_statement" and n.named_children:
                 return self.stmt(n.named_children[-1])
             return []
+        if t == "send_statement":                                      # c <- v
+            c, v = _f(n, "channel"), _f(n, "value")
+            tg = self.target(c)
+            return [ir.Assign(L, tg, ir.Call(L, "__opaque__", [self.expr(c), self.expr(v)]))] if tg is not None else []
         if t in ("block", "statement_list"):
             return self.block(n)
         if t == "short_var_declaration":
@@ -388,7 +423,7 @@ class Lower:
             e = n.named_children[0] if n.named_children else None
             if e is not None and e.type == "call_expression" and _f(e, "function") is not None \
                     and _f(e, "function").type == "func_literal":
-                return self.block(_f(_f(e, "function"), "body"))
+                return [ir.ExprStmt(L, self.expr(e))]
             return [ir.ExprStmt(L, self.expr(e))] if e is not None else []
         if t == "if_statement":
             pre = self.stmt(_f(n, "initializer")) if _f(n, "initializer") is not None else []
@@ -431,6 +466,8 @@ class Lower:
             kids = [c for c in n.named_children]
             if kids and kids[0].type == "expression_list":
                 kids = kids[0].named_children
+            if len(kids) > 1:                                          # return a, b, nil
+                return [ir.Return(L, ir.ListLit(L, [self.expr(k) for k in kids]))]
             return [ir.Return(L, self.expr(kids[0]) if kids else None)]
         if t in ("expression_switch_statement", "type_switch_statement"):
             pre = self.stmt(_f(n, "initializer")) if _f(n, "initializer") is not None else []
@@ -495,6 +532,15 @@ class Lower:
                     ps.append(ir.Param(_t(nm), kind))
         return ps
 
+    def literal(self, n):
+        """A function literal: a function of its own, that sees the variables around it."""
+        key = f"<anon>@{self.rel}:{_line(n)}.{n.start_point[1]}"
+        if key not in self.mod.functions:
+            fn = self.function(n, key)
+            fn.nested = True
+            self.mod.functions[key] = fn
+        return key
+
     def function(self, node, name, decorators=(), qual=None, route=False, cls=None):
         ps = self.params(node, route)
         body = self.block(_f(node, "body"))
@@ -505,7 +551,7 @@ class Lower:
 def _is_handler_sig(node):
     pl = _f(node, "parameters")
     txt = _t(pl) if pl is not None else ""
-    return bool(re.search(r"http\.ResponseWriter|\*http\.Request|gin\.Context|echo\.Context|fiber\.Ctx", txt))
+    return bool(re.search(r"http\.ResponseWriter|\*http\.Request|gin\.Context|echo\.Context|fiber\.Ctx|mcp\.CallToolRequest", txt))
 
 
 def parse_go_into(mod, path, root=""):
@@ -638,7 +684,7 @@ def parse_go_into(mod, path, root=""):
         for c in n.named_children:
             if c.type == "func_literal" and f"__lit__{c.id}" not in route_of:
                 is_h = _is_handler_sig(c)
-                add_function(low.function(c, f"<anon>@{rel}:{_line(c)}", ["route:handler"] if is_h else [], None))
+                mod.functions[low.literal(c)].decorators = ["route:handler"] if is_h else []
             lits(c)
 
     for top in tree.root_node.named_children:

@@ -9,10 +9,10 @@ Proven-safe and undecided points are not results: SARIF has no notion of a proof
 """
 from __future__ import annotations
 
-import hashlib
 import json
 
-from . import __version__
+from . import __version__, attack
+from .agent import fingerprint
 
 INFO_URI = "https://github.com/mehdi0/BEL"
 
@@ -49,6 +49,9 @@ def sarif_report(R, show_all: bool = False) -> str:
             index[rid] = len(rules)
             rules.append(rule)
         code = an.m.line_text(f.file, f.line)
+        vec = attack.describe(f)
+        props = rules[index[rid]]["properties"]                      # GitHub reads the severity from the rule
+        props["security-severity"] = str(max(float(props.get("security-severity", 0)), vec["score"]))
         wit = "; ".join(f"{k} = {v}" for k, (cat, v) in f.witness.items() if cat == "attacker")
         cond = [c for k in ("attacker", "auth", "state") for c in f.conditions.get(k, [])]
         msg = f"{rule['shortDescription']['text']} at {rel(f.file)}:{f.line}"
@@ -63,7 +66,7 @@ def sarif_report(R, show_all: bool = False) -> str:
                                  "region": {"startLine": max(1, int(b or 1))}},
             "message": {"text": f"{fn or ''}: {n}".strip(": ")}}}
             for a, b, n, k, fn in f.trace]
-        fp = hashlib.sha256(f"{rid}|{rel(f.file)}|{code.strip()}".encode()).hexdigest()[:32]
+        fp = fingerprint(an, f)
         results.append({
             "ruleId": rid,
             "ruleIndex": index[rid],
@@ -81,6 +84,7 @@ def sarif_report(R, show_all: bool = False) -> str:
                 "conditions": cond,
                 "witness": {k: v for k, (cat, v) in f.witness.items() if cat == "attacker"},
                 "reproducer": f.reproducer,
+                "attackVector": vec,
                 "features": f.features,
             },
         })

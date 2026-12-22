@@ -29,6 +29,8 @@ packaging/.venv/bin/pyinstaller --noconfirm --clean --onefile --name bel \
 ./dist/bel --version
 ./dist/bel analyze examples/webapp --fail-on never > packaging/work/smoke.txt
 grep -q "VERDICT: VULNERABLE" packaging/work/smoke.txt || { echo "smoke test failed"; cat packaging/work/smoke.txt; exit 1; }
+# and its web app must export a finding to Word
+packaging/.venv/bin/python packaging/smoke_web.py ./dist/bel
 
 mkdir -p "dist/$NAME"
 cp dist/bel README.md LICENSE.md COMMERCIAL.md THIRD_PARTY_NOTICES.md "dist/$NAME/"

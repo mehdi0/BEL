@@ -121,6 +121,7 @@ class Lower:
     def __init__(self, mod, path, rel):
         self.mod, self.path, self.rel, self.tmp = mod, path, rel, 0
         self._macro_cache = {}
+        self.refs, self.cmds, self.loops = {}, {}, []
 
     def warn(self, n, what):
         self.mod.warnings.append((self.path, _line(n), what))
@@ -186,6 +187,19 @@ class Lower:
         return None
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         if n is None:
             return ir.Const(0, None)
@@ -193,9 +207,9 @@ class Lower:
             return self._expr(n)
         except Unsupported as e:
             self.warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def args(self, an):
         return [self.expr(a) for a in (an.named_children if an is not None else [])
@@ -291,7 +305,21 @@ class Lower:
         if t == "range_expression":
             return ir.Call(L, "__opaque__", [])
         if t == "closure_expression":
-            return ir.Name(L, f"__fnref__:<closure>@{self.rel}:{L}")
+            key = f"<closure>@{self.rel}:{L}.{n.start_point[1]}"
+            if key not in self.mod.functions:
+                ps = []
+                for p in (_f(n, "parameters").named_children if _f(n, "parameters") is not None else []):
+                    p = _f(p, "pattern") if p.type == "parameter" else p
+                    while p is not None and p.type != "identifier" and p.named_children:
+                        p = p.named_children[-1]
+                    ps.append(ir.Param(_t(p) if p is not None else self.fresh("__p"), "unknown"))
+                body = _f(n, "body")
+                stmts = self.block(body, implicit_return=True) if body is not None and body.type == "block" else \
+                    [ir.Return(L, self.expr(body))]
+                fn = ir.Function(key, ps, stmts, L, None, file=self.path, qualname=key)
+                fn.nested = True
+                self.mod.functions[key] = fn
+            return ir.Name(L, f"__fnref__:{key}")
         if t == "if_expression":
             cond = self.condition(_f(n, "condition"))
             a = self.value_of(_f(n, "consequence"))
@@ -308,10 +336,16 @@ class Lower:
             return self.call(n, L)
         if t in ("return_expression", "break_expression", "continue_expression", "yield_expression"):
             return ir.Call(L, "__opaque__", [])
-        if t in ("loop_expression", "while_expression", "for_expression"):
-            return ir.Call(L, "__opaque__", [])
+        if t == "loop_expression":                              # let x = loop { ... break v; };
+            tmp = ir.Name(L, self.fresh("__loop"))
+            self.loops.append(tmp)
+            body = self.block(_f(n, "body"))
+            self.loops.pop()
+            return ir.Do(L, [ir.While(L, ir.Const(L, True), body)], tmp)
+        if t in ("while_expression", "for_expression"):
+            return ir.Do(L, self.stmt(n), ir.Const(L, None))
         if t in ("assignment_expression", "compound_assignment_expr"):
-            return ir.Call(L, "__opaque__", [])
+            return ir.Do(L, self.stmt(n), ir.Const(L, None))
         if t in ("generic_function",):
             d = self.dotted(n)
             return ir.Name(L, d) if d else ir.Call(L, "__opaque__", [])
@@ -326,17 +360,19 @@ class Lower:
                 return ir.Const(_line(n), None)
             last = kids[-1]
             if last.type == "expression_statement":
-                return ir.Const(_line(n), None)
-            return self.value_of(last)
+                return ir.Do(_line(n), [s for c in kids for s in self.stmt(c)], ir.Const(_line(n), None))
+            pre = [s for c in kids[:-1] for s in self.stmt(c)]
+            return ir.Do(_line(n), pre, self.value_of(last)) if pre else self.value_of(last)
         return self.expr(n)
 
     def condition(self, c):
         if c is None:
             return ir.Const(0, True)
-        if c.type == "let_condition":
-            return ir.Call(_line(c), "__opaque__", [])
+        if c.type == "let_condition":                      # if let Some(x) = f(): x is bound, the test is unknown
+            L = _line(c)
+            return ir.Do(L, self.bind(_f(c, "pattern"), self.expr(_f(c, "value")), L), ir.Call(L, "__choice__", []))
         if c.type == "let_chain":
-            return ir.Call(_line(c), "__opaque__", [])
+            return ir.BoolOp(_line(c), "and", [self.condition(k) for k in c.named_children])
         return self.expr(c)
 
     def match_value(self, n):
@@ -347,9 +383,20 @@ class Lower:
         out = ir.Const(L, None)
         for arm in reversed(arms):
             cond = self.arm_cond(v, _f(arm, "pattern"), L)
+            names = self.arm_bind(_f(arm, "pattern"), v, L)
             val = self.value_of(_f(arm, "value"))
+            if names:
+                val = ir.Do(L, names, val)
             out = val if cond is None else ir.CondExpr(L, cond, val, out)
         return out
+
+    def arm_bind(self, pat, v, L):
+        """Names bound by a match arm: Some(x) => ..., E::A(s) => ..., n => ..."""
+        p = pat.named_children[0] if pat is not None and pat.type == "match_pattern" and pat.named_children else pat
+        if p is None or p.type.endswith("_literal") or p.type in ("scoped_identifier", "or_pattern", "range_pattern") \
+                or _t(p) in ("_", "None"):
+            return []
+        return [s for s in self.bind(p, v, L) if isinstance(s, ir.Assign)]
 
     def arm_cond(self, v, pat, L):
         """None = always matches (wildcard / binding)."""
@@ -471,6 +518,14 @@ class Lower:
         if fn is not None and fn.type == "field_expression":
             recv = _f(fn, "value")
             meth = _t(_f(fn, "field"))
+            if meth in ("output", "spawn", "status") and self.dotted(recv) in self.cmds:
+                return ir.Call(L, "process.Command", list(self.cmds[self.dotted(recv)]))
+            if meth in ("read_line", "read_to_string", "read_to_end", "read_until") and an is not None and an.named_children \
+                    and an.named_children[-1].type == "reference_expression":
+                tgt = self.target(_f(an.named_children[-1], "value"))
+                if tgt is not None:                              # r.read_line(&mut x): x receives what r holds
+                    src = ir.Call(L, "io.stdin.read_line", []) if "stdin" in _t(recv) else ir.Call(L, "__opaque__", [self.expr(recv)])
+                    return ir.Do(L, [ir.Assign(L, tgt, src)], ir.Call(L, "__opaque__", []))
             if meth in CMD_METHODS:
                 chain = self.command_chain(n)
                 if chain is not None:
@@ -493,7 +548,7 @@ class Lower:
                 if not args or meth in ("iter", "into_iter", "collect"):
                     return self.expr(recv)
         name = self.dotted(fn)
-        if name and name.split(".")[-1] in HTTP_VERBS and (name in HTTP_VERBS or name.startswith(
+        if name and (args or "." in name) and name.split(".")[-1] in HTTP_VERBS and (name in HTTP_VERBS or name.startswith(
                 ("axum.routing.", "routing.", "web.", "actix_web.web."))) \
                 and all(isinstance(a, ir.Name) for a in args):
             return ir.Call(L, "__opaque__", [])            # router helper get(handler) / web::delete(): no effect
@@ -503,7 +558,9 @@ class Lower:
             return args[0] if name not in ("Json",) else ir.Call(L, "__obj__", args)
         if name in ("Err",):
             return ir.Call(L, "__opaque__", args)
-        if name in ("String.new", "Vec.new", "HashMap.new", "Vec.with_capacity", "BTreeMap.new", "HashSet.new"):
+        if name in ("String.new", "String.with_capacity", "String.default"):
+            return ir.Const(L, "")
+        if name in ("Vec.new", "HashMap.new", "Vec.with_capacity", "BTreeMap.new", "HashSet.new"):
             return ir.Call(L, "__obj__", []) if "Map" in name or "Set" in name else ir.ListLit(L, [])
         if name is not None:
             return ir.Call(L, name, args)
@@ -571,7 +628,7 @@ class Lower:
             return self._stmt(n, tail)
         except Unsupported as e:
             self.warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -596,6 +653,10 @@ class Lower:
             return [ir.ExprStmt(L, value)]
         t = pat.type
         if t == "identifier":
+            if isinstance(value, ir.Call) and value.func.endswith("Command.new"):         # let mut c = Command::new(p);
+                tmp = ir.Name(L, self.fresh("__cmd"))
+                self.cmds[_t(pat)] = [tmp]
+                return [ir.Assign(L, tmp, value.args[0] if value.args else ir.Const(L, ""))]
             return [ir.Assign(L, ir.Name(L, _t(pat)), value)]
         if t in ("mut_pattern", "ref_pattern", "reference_pattern"):
             inner = next((c for c in pat.named_children if c.type != "mutable_specifier"), None)
@@ -660,6 +721,9 @@ class Lower:
             val = _f(n, "value")
             if val is None:
                 return []
+            if val.type == "reference_expression" and any(c.type == "mutable_specifier" for c in val.named_children) \
+                    and _f(n, "pattern").type == "identifier" and self.dotted(_f(val, "value")):
+                self.refs[_t(_f(n, "pattern"))] = self.dotted(_f(val, "value"))            # let y = &mut x;
             out = self.bind(_f(n, "pattern"), self.expr(val), L)
             alt = _f(n, "alternative")
             if alt is not None:
@@ -668,7 +732,7 @@ class Lower:
         if t == "assignment_expression":
             tgt = self.target(_f(n, "left"))
             val = self.expr(_f(n, "right"))
-            return [ir.Assign(L, tgt, val)] if tgt is not None else [ir.ExprStmt(L, val)]
+            return [ir.Assign(L, tgt, val)] + self.through(tgt, L) if tgt is not None else [ir.ExprStmt(L, val)]
         if t == "compound_assignment_expr":
             left = _f(n, "left")
             op = _op(n)
@@ -676,14 +740,12 @@ class Lower:
             val = self.expr(_f(n, "right"))
             if tgt is None:
                 return [ir.ExprStmt(L, val)]
-            return [ir.Assign(L, tgt, ir.BinOp(L, op[0], self.expr(left), val) if op[:1] in "+-*/%" else val)]
+            return [ir.Assign(L, tgt, ir.BinOp(L, op[0], self.expr(left), val) if op[:1] in "+-*/%" else val)] + \
+                self.through(tgt, L)
         if t == "if_expression":
             cnode = _f(n, "condition")
-            pre = []
-            if cnode is not None and cnode.type == "let_condition":
-                pre = self.bind(_f(cnode, "pattern"), self.expr(_f(cnode, "value")), L)
             cond = self.condition(cnode)
-            then = pre + self.block(_f(n, "consequence"), implicit_return=tail)
+            then = self.block(_f(n, "consequence"), implicit_return=tail)
             alt = _f(n, "alternative")
             orelse = []
             if alt is not None:
@@ -698,6 +760,7 @@ class Lower:
             out = []
             for arm in reversed(arms):
                 cond = self.arm_cond(v, _f(arm, "pattern"), L)
+                names = self.arm_bind(_f(arm, "pattern"), v, L)
                 val = _f(arm, "value")
                 if val is not None and val.type == "block":
                     stmts = self.block(val, implicit_return=tail)
@@ -705,6 +768,7 @@ class Lower:
                     stmts = [ir.Return(_line(val), self.expr(val))]
                 else:
                     stmts = self.stmt(val) if val is not None else []
+                stmts = names + stmts
                 out = stmts if cond is None else [ir.If(L, cond, stmts, out)]
             return out
         if t == "for_expression":
@@ -724,17 +788,15 @@ class Lower:
                     ir.While(L, ir.Compare(L, "<", ir.Name(L, idx), ir.Call(L, "len", [ir.Name(L, seq)])), stmts)]
         if t == "while_expression":
             cnode = _f(n, "condition")
-            pre = []
-            if cnode is not None and cnode.type == "let_condition":
-                pre = self.bind(_f(cnode, "pattern"), self.expr(_f(cnode, "value")), L)
-            return [ir.While(L, self.condition(cnode), pre + self.block(_f(n, "body")))]
+            return [ir.While(L, self.condition(cnode), self.block(_f(n, "body")))]
         if t == "loop_expression":
             return [ir.While(L, ir.Const(L, True), self.block(_f(n, "body")))]
         if t == "return_expression":
             kids = n.named_children
             return [ir.Return(L, self.expr(kids[0]) if kids else None)]
         if t == "break_expression":
-            return [ir.Break(L)]
+            v = next((c for c in n.named_children if c.type != "label"), None)
+            return ([ir.Assign(L, self.loops[-1], self.expr(v))] if v is not None and self.loops else []) + [ir.Break(L)]
         if t == "continue_expression":
             return [ir.Continue(L)]
         if t in ("block", "unsafe_block", "async_block"):
@@ -743,7 +805,46 @@ class Lower:
             return self.macro_stmt(n)
         if t == "try_expression":
             return self.stmt(n.named_children[0]) if n.named_children else []
+        if t == "call_expression":
+            fn, an = _f(n, "function"), _f(n, "arguments")
+            kids = [a for a in (an.named_children if an is not None else []) if not a.type.endswith("comment")]
+            if fn is not None and fn.type == "field_expression" and self.dotted(_f(fn, "value")) in self.cmds:
+                return self.command_step(self.dotted(_f(fn, "value")), n, L)
+            name = self.dotted(fn) or ""
+            if name.endswith("mem.swap") and len(kids) == 2:
+                a, b = self.target(kids[0]), self.target(kids[1])
+                if a is not None and b is not None:
+                    tmp = ir.Name(L, self.fresh("__rhs"))
+                    return [ir.Assign(L, tmp, a), ir.Assign(L, a, b), ir.Assign(L, b, tmp)]
+            recv = self.dotted(_f(fn, "value")) if fn is not None and fn.type == "field_expression" else None
+            return [ir.ExprStmt(L, self.expr(n))] + (self.through(ir.Name(L, recv), L) if recv else [])
         return [ir.ExprStmt(L, self.expr(n))]
+
+    def through(self, tgt, L):
+        """A write through y, where let y = &mut x, also changes x."""
+        x = self.refs.get(tgt.id) if isinstance(tgt, ir.Name) else None
+        return [ir.Assign(L, ir.Name(L, x), tgt)] if x else []
+
+    def command_step(self, var, n, L):
+        """c.arg(x); c.args([..]); c.output() on a Command kept in a variable: folded into process.Command(...)"""
+        steps, x = [], n
+        while x is not None and x.type == "call_expression":
+            fn = _f(x, "function")
+            if fn is None or fn.type != "field_expression":
+                break
+            steps.append((_t(_f(fn, "field")), _f(x, "arguments")))
+            x = _f(fn, "value")
+        out = []
+        for meth, an in reversed(steps):
+            a = self.args(an)
+            if meth in ("arg", "args") and a:
+                for v in (a[0].elems if isinstance(a[0], ir.ListLit) else a[:1]):
+                    tmp = ir.Name(L, self.fresh("__cmd"))
+                    out.append(ir.Assign(L, tmp, v))
+                    self.cmds[var] = self.cmds[var] + [tmp]
+            elif meth in ("output", "spawn", "status"):
+                out.append(ir.ExprStmt(L, ir.Call(L, "process.Command", list(self.cmds[var]))))
+        return out
 
     # ------------------------------------------------------------------ functions
     def params(self, fn, route):
@@ -811,11 +912,13 @@ class Lower:
                     kinds = ["unknown"] * len(names)
             for nm, k in zip(names, kinds):
                 ps.append(ir.Param(nm, k))
+                ps[-1].byref = tyt.startswith("&mut") and not route
         return ps, decos, pre
 
     def function(self, node, name, cls=None, decorators=(), qual=None, route=False):
         ps, extra, unsigned = self.params(node, route)
         L = _line(node)
+        self.refs, self.cmds, self.loops = {}, {}, []
         guard = [ir.If(L, ir.Compare(L, "<", ir.Name(L, u), ir.Const(L, 0)), [ir.Return(L, None)], [])
                  for u in unsigned]                       # unsigned values are never negative
         body = self.block(_f(node, "body"), implicit_return=True)

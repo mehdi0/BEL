@@ -1,6 +1,7 @@
 """Regression tests: python3 tests/run_tests.py (from the project folder)."""
 import json
 import os
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -11,6 +12,9 @@ from bel.classify import Classifier          # noqa: E402
 
 SPEC = json.load(open(os.path.join(ROOT, "specs", "default.json")))
 CLF = Classifier()
+
+if __name__ != "__main__":
+    sys.exit("run this file as a program")
 
 # expected (CWE, file, line): classification is dynamic, so it is checked too
 EXPECTED = {
@@ -28,6 +32,7 @@ EXPECTED = {
     "node-api": {("CWE-78", "src/server.ts", 30), ("CWE-22", "src/server.ts", 35), ("CWE-918", "src/server.ts", 45),
                  ("CWE-601", "src/server.ts", 50), ("CWE-862", "src/server.ts", 59), ("CWE-79", "src/server.ts", 73),
                  ("CWE-79", "src/server.ts", 46),   # fetched page of an attacker-chosen URL sent back as HTML
+                 ("CWE-347", "src/auth.ts", 8),      # the access-check middleware reads the token without verifying it
                  ("CWE-89", "src/store.ts", 9)},
     # anti false-UNSAT suite: each T is easy to wrongly prove safe; the S twins must stay UNSAT (ANSWER_KEY.md)
     "false-unsat-traps": {("CWE-78", "traps.py", 31), ("CWE-89", "traps.py", 47), ("CWE-79", "traps.py", 63),
@@ -37,7 +42,11 @@ EXPECTED = {
                           ("CWE-787", "traps.c", 58),
                           ("CWE-78", "traps_controller.rb", 8), ("CWE-89", "traps.py", 178),
                           ("CWE-78", "traps.py", 207), ("CWE-22", "traps.py", 224), ("CWE-22", "traps.py", 253),
-                          ("CWE-22", "TrapsController.java", 27)},
+                          ("CWE-22", "TrapsController.java", 27), ("CWE-89", "traps.php", 9),
+                          ("CWE-78", "traps.c", 76), ("CWE-1335", "traps.c", 82), ("CWE-190", "traps.c", 89),
+                          ("CWE-78", "traps.py", 261), ("CWE-78", "traps.py", 274), ("CWE-79", "traps.py", 288),
+                          ("CWE-22", "TrapsServlet.java", 12), ("CWE-79", "TrapsServlet.java", 19),
+                          ("CWE-22", "TrapsServlet.java", 25), ("CWE-22", "traps.py", 301)},
     # mixed project in 12 languages: see its ANSWER_KEY.md
     "testbed": {("CWE-89", "server-node/src/db.ts", 9), ("CWE-78", "server-node/src/app.ts", 31),
                 ("CWE-22", "server-node/src/app.ts", 42), ("CWE-918", "server-node/src/app.ts", 63),
@@ -141,6 +150,36 @@ EXPECTED = {
 # points that must NOT be reported as "no exploitable path" (second-order flows: reported apart, never proven)
 NOT_PROVEN = {"false-unsat-traps": {("traps.py", 245)}}
 
+def unknown_provenance_check():
+    """A value of unknown provenance (a construct with no known operands) reaching a sink: never proven, reported
+    apart with low confidence."""
+    import tempfile
+    from bel import ir as _ir, engine as _engine, project as _project
+    src = ("from flask import Flask, request\nimport os\napp = Flask(__name__)\n"
+           "@app.route('/x')\ndef x():\n    v = PLACEHOLDER\n    os.system('ls ' + v)\n")
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "u.py")
+        open(p, "w").write(src)
+        orig = _project.load
+        def patched(*a, **k):
+            pr = orig(*a, **k)
+            for _, m in pr.programs.items():
+                for fn in m.functions.values():
+                    for st_ in fn.body:
+                        if isinstance(st_, _ir.Assign) and getattr(st_.value, "id", "") == "PLACEHOLDER":
+                            st_.value = _ir.Call(st_.line, "__unknown__", [])
+            return pr
+        _project.load = patched
+        try:
+            R = results.run(d, SPEC, CLF)
+        finally:
+            _project.load = orig
+    direct = [f for _, _, f in R.findings()]
+    hidden = [f for _, _, f in R.findings(show_all=True) if f.evidence.startswith("unknown provenance")]
+    proven = [k for _, k, v in R.site_list if not v["sat"] and k[0] == "shell-injection"]
+    return not direct and len(hidden) == 1 and not proven
+
+
 ok = True
 for name, expected in EXPECTED.items():
     R = results.run(os.path.join(ROOT, "examples", name), SPEC, CLF)
@@ -156,4 +195,10 @@ for name, expected in EXPECTED.items():
     if not passed:
         print("      missing:", expected - got, " unexpected:", got - expected, " incomplete:", incomplete,
               " wrongly proven:", wrong, " second-order not reported:", missing2)
+up = unknown_provenance_check()
+ok = ok and up
+print(f"{'PASS' if up else 'FAIL'}  unknown-provenance values: reported apart, never proven")
+sys.stdout.flush()
+# a program of its own: on macOS and Windows its worker processes import the main file again
+ok = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "suites.py")]).returncode == 0 and ok
 sys.exit(0 if ok else 1)

@@ -5,7 +5,9 @@ contract turns a wrong assumption into a mathematically correct but false UNSAT,
 functions, in their own runtimes, on a corpus of hostile strings and checks the property each contract promises:
 
   escape   / html   no < > " ' in the output, and every & starts a character reference
-  escape   / sql    wrapped in '...' or "...", the output is ONE literal that decodes back to the input
+  escape   / sql    wrapped in '...', the output is ONE literal (nothing breaks out of the quotes), checked
+                    separately for each dialect: MySQL (backslash escapes) and standard SQL (PostgreSQL, SQLite,
+                    SQL Server: only a doubled quote); the contract holds only in the dialects where it passes
   escape   / shell  every shell metacharacter in the output is escaped with a backslash
   literal  / shell  the output is exactly one shell word, equal to the input (POSIX quoting rules)
   literal  / sql    the output is one complete quoted literal that decodes back to the input
@@ -63,14 +65,16 @@ def _entities_ok(s):
         i += 1
 
 
-def _sql_literal(s, q):
-    """Parse a MySQL-style literal starting at s[0] == q; return (decoded, rest) or None."""
+def _sql_literal(s, q, backslash=True):
+    """Parse a literal starting at s[0] == q; return (decoded, rest) or None. backslash=True: MySQL rules
+    (a backslash escapes the next character); False: standard SQL (PostgreSQL, SQLite, SQL Server: only a doubled
+    quote stands for a quote)."""
     if not s or s[0] != q:
         return None
     out, i = [], 1
     while i < len(s):
         c = s[i]
-        if c == "\\" and i + 1 < len(s):
+        if backslash and c == "\\" and i + 1 < len(s):
             nxt = s[i + 1]
             out.append({"n": "\n", "r": "\r", "t": "\t", "0": "\0", "Z": "\x1a", "b": "\b"}.get(nxt, nxt))
             i += 2
@@ -136,6 +140,29 @@ def _sh_word(s, multi=False):
     return "".join(out)
 
 
+SQL_DIALECTS = {"mysql": True, "postgres": False, "sqlite": False, "mssql": False}   # backslash escapes?
+
+
+def sql_dialects(prop, x, y):
+    """Dialects in which an SQL escape / quote output is correct for input x."""
+    ok = []
+    for d, bs in SQL_DIALECTS.items():
+        if y is None:
+            ok.append(d)
+        elif prop == "escape":
+            # the security property: wrapped in quotes, the output is ONE literal (no break-out). Whether it decodes
+            # back to exactly x (pg_escape_string also doubles backslashes) is data fidelity, not injection.
+            if all((r := _sql_literal(q + y + q, q, bs)) is not None and r[1] == "" for q in ("'",)):
+                ok.append(d)
+        elif prop == "literal":
+            for q in ("'", '"', "`"):
+                r = _sql_literal(y.lstrip("EN"), q, bs and not y.startswith("E") or y.startswith("E"))
+                if r is not None and r[1] == "" and r[0] == x:
+                    ok.append(d)
+                    break
+    return ok
+
+
 def check(prop, kind, x, y, extra=None):
     """True if output y of the sanitizer on input x satisfies the contract `prop` for sink kind `kind`."""
     if y is None:
@@ -144,24 +171,14 @@ def check(prop, kind, x, y, extra=None):
         return re.fullmatch(r"-?[0-9]*", y) is not None
     if prop == "escape" and kind == "html":
         return not any(c in y for c in "<>\"'") and _entities_ok(y)
-    if prop == "escape" and kind == "sql":
-        for q in ("'", '"'):
-            r = _sql_literal(q + y + q, q)
-            if r is None or r[1] != "" or r[0] != x:
-                return False
-        return True
+    if prop in ("escape", "literal") and kind == "sql":
+        return bool(sql_dialects(prop, x, y))
     if prop == "escape" and kind == "shell":
         # read by a POSIX shell, the output is only a list of words: no command separator, redirection,
         # substitution or expansion is active (arguments may still be split: that is argument injection)
         return _sh_word(y, multi=True) is not None
     if prop == "literal" and kind == "shell":
         return _sh_word(y) == x
-    if prop == "literal" and kind == "sql":
-        for q in ("'", '"', "`"):
-            r = _sql_literal(y.lstrip("EN"), q)
-            if r is not None and r[1] == "" and r[0] == x:
-                return True
-        return False
     if prop == "literal" and kind == "html":
         return not any(c in y for c in "<>\"'`=&: \t\n\r")
     if prop == "literal" and kind == "regex":
@@ -202,6 +219,8 @@ FUNCS = [
     ("php", "htmlspecialchars", "html", "htmlspecialchars(X)"),
     ("php", "htmlentities", "html", "htmlentities(X)"),
     ("php", "addslashes", "sql", "addslashes(X)"),
+    ("php", "pg_escape_string", "sql", "@pg_escape_string(X)"),
+    ("php", "SQLite3.escapeString", "sql", "SQLite3::escapeString(X)"),
     ("php", "escapeshellarg", "shell", "escapeshellarg(X)"),
     ("php", "escapeshellcmd", "shell", "escapeshellcmd(X)"),
     ("php", "basename", "path", "basename(X)"),
@@ -368,9 +387,19 @@ def run(spec, node_path=None, n=1500, log=print):
             danger = {c for k in Analyzer._DANGER.values() for c in k}
             pres = next(((x, y) for x, (y, _) in zip(xs, col) if y is not None and
                          any(c in y and c not in x and c not in adds for c in danger)), None)
+            dialects = None
+            if kind == "sql" and ct in ("escape", "literal"):
+                # a contract holds in a dialect only if it holds on EVERY input of the corpus in that dialect
+                dialects = sorted(set(SQL_DIALECTS).intersection(*[set(sql_dialects(ct, x, y)) for x, (y, _) in
+                                                                   zip(xs, col)]))
+                if not dialects:
+                    bad = bad or next(((x, y) for x, (y, _) in zip(xs, col) if y is not None), (None, None))
             if bad is None:
                 result["verified"][key] = {"contract": ct, "cases": len(xs), "adds_only_escapes": pres is None}
-                log(f"  ok    {key:<45} {ct}" + ("" if pres is None else
+                if dialects is not None:
+                    result["verified"][key]["dialects"] = dialects
+                log(f"  ok    {key:<45} {ct}" + (f" [{', '.join(dialects)}]" if dialects else "")
+                    + ("" if pres is None else
                                                   f"   (adds {set(pres[1]) - set(pres[0])} beyond its escapes)"))
             else:
                 result["failed"][key] = {"contract": ct, "input": bad[0], "output": bad[1]}

@@ -72,6 +72,8 @@ def _norm(name):
 
 class Lower:
     def __init__(self, mod, path, rel):
+        self.ptrvars = set()
+        self.refs, self.addr, self.deref = {}, {}, set()
         self.mod, self.path, self.rel, self.tmp = mod, path, rel, 0
         self.strvars, self.vecvars = set(), set()
         self.class_methods = set()
@@ -118,6 +120,19 @@ class Lower:
         return False
 
     # ------------------------------------------------------------------ expressions
+    def _operands(self, n):
+        """Sub-expressions of a construct the front end does not support, so their taint (and the sinks inside
+        them) still reach the engine: see __unknown__ in engine.py."""
+        out = []
+        for c in getattr(n, "named_children", None) or []:
+            if c.type in ("comment", "line_comment", "block_comment"):
+                continue
+            try:
+                out.append(self.expr(c))
+            except Exception:
+                pass
+        return out
+
     def expr(self, n):
         if n is None:
             return ir.Const(0, None)
@@ -125,9 +140,9 @@ class Lower:
             return self._expr(n)
         except Unsupported as e:
             self.warn(n, f"unsupported expression: {e}")
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", self._operands(n))
         except RecursionError:
-            return ir.Call(_line(n), "__opaque__", [])
+            return ir.Call(_line(n), "__unknown__", [])
 
     def args(self, an):
         if an is None:
@@ -188,6 +203,14 @@ class Lower:
             return ir.Call(L, "sizeof", [self.expr(v)] if v is not None else [])
         if t == "alignof_expression":
             return ir.Const(L, 8)
+        if t == "binary_expression" and _t(_f(n, "operator")) == ">>" and re.match(r"\s*(std::)?cin\b", _t(n)):
+            return ir.Do(L, self._expr_stmt(n, L), ir.Call(L, "__choice__", []))       # while (std::cin >> x)
+        if t == "call_expression" and _t(_f(n, "function")) in ("std::getline", "getline"):
+            kids = _f(n, "arguments").named_children
+            tgt = self.target(kids[1]) if len(kids) >= 2 else None
+            if isinstance(tgt, ir.Name) and tgt.id not in self.ptrvars:                 # while (std::getline(s, x))
+                self.strvars.add(tgt.id)
+                return ir.Do(L, [ir.Assign(L, tgt, ir.Call(L, "__cin__", []))], ir.Call(L, "__choice__", []))
         if t == "binary_expression":
             op = _t(_f(n, "operator"))
             a, b = _f(n, "left"), _f(n, "right")
@@ -202,6 +225,10 @@ class Lower:
                 return ir.BoolOp(L, "and", [ea, eb])
             if op in ("||", "or"):
                 return ir.BoolOp(L, "or", [ea, eb])
+            bit = {"<<": "__shl__", ">>": "__shr__", "&": "__band__", "|": "__bor__", "^": "__bxor__",
+                   "bitand": "__band__", "bitor": "__bor__", "xor": "__bxor__"}.get(op)
+            if bit:                         # integers: engine._bitop; streams (cout << x) stay opaque there
+                return ir.Call(L, bit, [ea, eb])
             return ir.Call(L, "__opaque__", [ea, eb])
         if t == "unary_expression":
             op = _t(_f(n, "operator"))
@@ -214,12 +241,19 @@ class Lower:
                 return arg
             return ir.Call(L, "__opaque__", [arg])
         if t == "update_expression":
-            return self.expr(_f(n, "argument"))
+            arg = _f(n, "argument")
+            tgt = self.target(arg)
+            if tgt is None or isinstance(tgt, ir.Name) and tgt.id in self.ptrvars:
+                return self.expr(arg)
+            return ir.step_expr(L, tgt, "+" if "++" in _t(n) else "-", _t(n)[:2] in ("++", "--"))
+        if t == "comma_expression":
+            kids = n.named_children
+            return ir.Do(L, [s for x in kids[:-1] for s in self._expr_stmt(x, L)], self.expr(kids[-1]))
         if t == "conditional_expression":
             return ir.CondExpr(L, self.expr(_f(n, "condition")), self.expr(_f(n, "consequence")),
                               self.expr(_f(n, "alternative")))
         if t in ("assignment_expression",):
-            return self.expr(_f(n, "right"))
+            return ir.as_expr(L, self._expr_stmt(n, L))
         if t == "subscript_expression":
             idx = _f(n, "indices") or _f(n, "index")
             if idx is not None and idx.type == "subscript_argument_list":
@@ -305,7 +339,7 @@ class Lower:
             return self._stmt(n)
         except Unsupported as e:
             self.warn(n, f"unsupported statement: {e}")
-            return []
+            return [ir.ExprStmt(_line(n), ir.Call(_line(n), "__unknown_stmt__", self._operands(n)))]
         except RecursionError:
             return []
 
@@ -363,7 +397,44 @@ class Lower:
             return None, size, ptr, ref
         return None, size, ptr, ref
 
+    # references and pointers to variables of the function: T& r = x; p = &x; then r = v or *p = v also changes x
+    def point(self, name, node, ref=False):
+        x = self.dotted(_f(node, "argument") if node.type == "pointer_expression" else node)
+        if x and x != name:
+            (self.refs if ref else self.addr)[name] = x
+
+    def pointee(self, left, tgt, val, L):
+        if not isinstance(tgt, ir.Name):
+            return []
+        root, _, rest = tgt.id.partition(".")
+        if tgt.id in self.refs:
+            return [ir.Assign(L, ir.Name(L, self.refs[tgt.id]), val)]
+        if left is not None and left.type == "pointer_expression":
+            self.deref.add(tgt.id)
+            if tgt.id in self.addr:
+                return [ir.Assign(L, ir.Name(L, self.addr[tgt.id]), val)]
+        x = self.refs.get(root) or self.addr.get(root)
+        return [ir.Assign(L, ir.Name(L, f"{x}.{rest}"), val)] if rest and x else []
+
     def declare(self, ty_node, d, L, prefix=""):
+        if d.type == "init_declarator" and _f(d, "declarator") is not None \
+                and _f(d, "declarator").type == "structured_binding_declarator":        # auto [a, b] = f();
+            tmp = ir.Name(L, self.fresh("__rhs"))
+            out = [ir.Assign(L, tmp, self.expr(_f(d, "value")))]
+            for i, c in enumerate(x for x in _f(d, "declarator").named_children if x.type == "identifier"):
+                self.strvars.add(_t(c))
+                out.append(ir.Assign(L, ir.Name(L, _t(c)), ir.Index(L, tmp, ir.Const(L, i), "js")))
+            return out
+        if d.type == "init_declarator" and _f(d, "value") is not None:
+            nm, _, ptr_, ref_ = self._declarator_name(d)
+            v = _f(d, "value")
+            if nm and ref_:
+                self.point(prefix + nm, v, True)
+            elif nm and ptr_ and v.type == "pointer_expression" and _t(v)[:1] == "&":
+                self.point(prefix + nm, v)
+        return self._declare(ty_node, d, L, prefix)
+
+    def _declare(self, ty_node, d, L, prefix=""):
         """One declarator of a declaration -> Decl / Assign."""
         out = []
         ty = _t(ty_node) if ty_node is not None else ""
@@ -427,6 +498,8 @@ class Lower:
             if a0 is not None and a0.type == "number_literal":
                 out.append(ir.Decl(L, full, "charbuf", int(_t(a0).rstrip("uUlL"), 0)))
                 return out
+        if ptr:
+            self.ptrvars.add(full)
         if ptr or ty in ("auto",) or "char" in ty and ptr:
             out.append(ir.Decl(L, full, "str"))
         elif INT_TYPES.match(ty.strip()):
@@ -467,6 +540,20 @@ class Lower:
                 if d.type in ("init_declarator", "identifier", "array_declarator", "pointer_declarator",
                               "reference_declarator"):
                     out += self.declare(ty, d, L)
+                elif d.type == "function_declarator" and _f(d, "declarator") is not None \
+                        and _f(d, "declarator").type == "identifier":
+                    # Obj o(t); inside a function reads as a declaration of a function: it is a constructor call
+                    ps = _f(d, "parameters")
+                    kids = [p for p in (ps.named_children if ps is not None else []) if p.type == "parameter_declaration"]
+                    if kids and all(len(p.named_children) == 1 and p.named_children[0].type == "type_identifier" for p in kids):
+                        nm = ir.Name(L, _t(_f(d, "declarator")))
+                        vals = [ir.Name(L, _t(p)) for p in kids]
+                        tn = re.sub(r"<.*", "", _t(ty)).split("::")[-1]
+                        if STR_TYPES.search(_t(ty)) or "stream" in tn:
+                            self.strvars.add(nm.id)
+                            out.append(ir.Assign(L, nm, vals[0]))
+                        else:
+                            out.append(ir.Assign(L, nm, ir.Call(L, tn, vals)))
             return out
         if t == "expression_statement":
             e = n.named_children[0] if n.named_children else None
@@ -477,11 +564,13 @@ class Lower:
             if cond is not None and cond.type == "condition_clause":
                 kids = cond.named_children
                 for k in kids[:-1]:
+                    k = k.named_children[0] if k.type == "init_statement" and k.named_children else k
                     init += self.stmt(k) if k.type == "declaration" else self._expr_stmt(k, L)
                 cond = _f(cond, "value") or (kids[-1] if kids else None)
                 if cond is not None and cond.type == "declaration":
-                    init += self.stmt(cond)
                     nm = self._declarator_name(_f(cond, "declarator") or cond.named_children[-1])[0]
+                    init += [ir.Assign(L, ir.Name(L, nm), self.expr(_f(cond, "value")))] \
+                        if nm and _f(cond, "value") is not None else self.stmt(cond)
                     cond = None
                     ce = ir.Name(L, nm) if nm else ir.Const(L, 1)
                 else:
@@ -528,7 +617,8 @@ class Lower:
         if t == "throw_statement":
             return [ir.Raise(L)]
         if t == "try_statement":
-            return self.block(_f(n, "body"))
+            return ir.lower_try(L, self.block(_f(n, "body")), [
+                (None, self.block(_f(c, "body"))) for c in n.named_children if c.type == "catch_clause"])
         if t == "switch_statement":
             cond = _f(n, "condition")
             if cond is not None and cond.type == "condition_clause":
@@ -585,7 +675,10 @@ class Lower:
                     val = ir.Call(L, "__opaque__", [cur, val])
             if tgt is None:
                 return [ir.ExprStmt(L, val)]
-            return [ir.Assign(L, tgt, val)]
+            if op == "=" and isinstance(tgt, ir.Name) and right is not None and right.type == "pointer_expression" \
+                    and _t(right)[:1] == "&":
+                self.point(tgt.id, right)
+            return [ir.Assign(L, tgt, val)] + self.pointee(left, tgt, val, L)
         if t == "update_expression":
             arg = _f(e, "argument")
             tgt = self.target(arg)
@@ -617,9 +710,36 @@ class Lower:
             while x is not None and x.type == "binary_expression" and _t(_f(x, "operator")) == "<<":
                 parts.append(_f(x, "right"))
                 x = _f(x, "left")
-            return [ir.ExprStmt(L, ir.Call(L, "__out__", [self.expr(p) for p in reversed(parts)]))]
+            vals = [self.expr(p) for p in reversed(parts)]
+            tgt = self.target(x) if x is not None and x.type in ("identifier", "field_expression") else None
+            if isinstance(tgt, ir.Name) and tgt.id.split(".")[-1] not in ("cout", "cerr", "clog"):
+                self.strvars.add(tgt.id)                       # std::stringstream s; s << x: s holds x
+                return [ir.ExprStmt(L, ir.Call(L, "__out__", vals)), ir.Assign(L, tgt, ir.StrConcat(L, [tgt] + vals))]
+            return [ir.ExprStmt(L, ir.Call(L, "__out__", vals))]
+        if t == "binary_expression" and _t(_f(e, "operator")) == ">>":       # s >> a >> b
+            chain, x = [], e
+            while x is not None and x.type == "binary_expression" and _t(_f(x, "operator")) == ">>":
+                chain.append(_f(x, "right"))
+                x = _f(x, "left")
+            src = self.expr(x)
+            out = [ir.Assign(L, tg, ir.Call(L, "__opaque__", [src])) for tg in (self.target(c) for c in reversed(chain))
+                   if tg is not None]
+            return out or [ir.ExprStmt(L, self.expr(e))]
         if t == "call_expression":
+            fnode = _f(e, "function")
+            an = _f(e, "arguments")
+            kids = [k for k in (an.named_children if an is not None else []) if k.type != "comment"]
+            if fnode is not None and _t(fnode) in ("std::swap", "swap") and len(kids) == 2:
+                a_, b_ = self.target(kids[0]), self.target(kids[1])
+                if a_ is not None and b_ is not None:
+                    tmp = ir.Name(L, self.fresh("__rhs"))
+                    return [ir.Assign(L, tmp, self.expr(kids[0])), ir.Assign(L, a_, self.expr(kids[1])), ir.Assign(L, b_, tmp)]
             c = self.expr(e)
+            if isinstance(c, ir.Call) and c.func == "__strop__" and fnode is not None and fnode.type == "field_expression" \
+                    and _t(_f(fnode, "field")) in ("append", "insert", "replace") and isinstance(c.args[0], ir.Name):
+                keep = [a for a in c.args if not isinstance(a, ir.Const) or isinstance(a.value, str)]
+                return [ir.Assign(L, c.args[0], ir.Call(L, "__opaque__", keep) if _t(_f(fnode, "field")) != "append"
+                                  else ir.StrConcat(L, keep))]
             if isinstance(c, ir.Call) and c.func == "__resize__" and len(c.args) == 2:
                 # v.assign(n, x) / v.resize(n): the vector now has n elements
                 return [ir.Assign(L, c.args[0], ir.ListRepeat(L, ir.Const(L, 0), c.args[1]))]
@@ -652,20 +772,26 @@ class Lower:
                 self.vecvars.add(name)
             elif ptr or size is not None:
                 kind = "str"
+                self.ptrvars.add(name)
             elif INT_TYPES.match(re.sub(r"\bconst\b", "", ty).strip()):
                 kind = "int"
             else:
                 kind = "unknown"
             ps.append(ir.Param(name, kind, ir.c_int_type(ty) if kind == "int" else ""))
+            ps[-1].byref = bool(ref)
         return ps
 
     def function(self, fd, name, cls=None, qual=None):
         self.strvars, self.vecvars = set(), set()
+        self.refs, self.addr, self.deref = {}, {}, set()
+        self.ptrvars = set()
         decl = fd
         while decl is not None and decl.type != "function_declarator":
             decl = _f(decl, "declarator")
         ps = self.params(decl) if decl is not None else []
         body = self.block(_f(fd, "body"))
+        for p in ps:
+            p.byref = p.byref or p.name in self.deref
         init = []
         ini = next((c for c in fd.named_children if c.type == "field_initializer_list"), None)
         if ini is not None:
@@ -718,6 +844,7 @@ def parse_cpp_into(mod, path, root=""):
             if c.type == "lambda_expression":
                 fn = low.function(c, f"<anon>@{rel}:{_line(c)}")
                 fn.params = low.params(_f(c, "declarator")) if _f(c, "declarator") is not None else []
+                fn.nested = True
                 add_function(fn)
             lambdas(c)
 

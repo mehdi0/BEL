@@ -33,7 +33,7 @@ router.post("/orders/export", (req, res) => {
 
 // S2 safe: argument list, no shell
 router.post("/orders/export-safe", (req, res) => {
-  execFile("tar", ["czf", "/tmp/orders.tgz", req.body.format], () => res.json({ ok: true }));
+  execFile("tar", ["czf", "/tmp/orders.tgz", "--", req.body.format], () => res.json({ ok: true }));
 });
 
 // V3 path traversal

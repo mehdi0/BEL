@@ -39,7 +39,7 @@ def backup():
 @app.route("/backup_safe")
 def backup_safe():
     target = request.args.get("dir")
-    subprocess.run(["tar", "czf", "/tmp/b.tgz", target])
+    subprocess.run(["tar", "czf", "/tmp/b.tgz", "--", target])
     return "ok"
 
 

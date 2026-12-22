@@ -10,6 +10,6 @@ end
 
 # RT5 trap: an argument list starts no shell
 get "/convert2" do
-  out, _status = Open3.capture2("convert", params["file"], "out.png")
+  out, _status = Open3.capture2("convert", "./#{params["file"]}", "out.png")
   out
 end

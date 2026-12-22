@@ -14,7 +14,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor, Cm
 
-from . import __version__
+from . import __version__, attack
 
 # BEL brand: deep navy, sea green wave, coral forbidden zone
 NAVY = RGBColor(0x0F, 0x1B, 0x2D)
@@ -158,7 +158,8 @@ def _header_footer(doc):
         r.font.size, r.font.color.rgb, r.font.name = Pt(8), GREY, FONT
 
 
-def finding_docx(app, fid):
+def finding_docx(app, fid, flow=None):
+    """`flow`: PNG with the drawing of the vulnerable flow, made by the page."""
     data = app.data
     f = next(x for x in data["findings"] if x["id"] == fid)
     c = f["classification"] or {}
@@ -168,7 +169,7 @@ def finding_docx(app, fid):
     if cwe and str(cwe) in catalog.w:
         desc = catalog.w[str(cwe)].get("description", "")
     prop = (f.get("features") or {}).get("property", "")
-    sev = _severity(cwe, f.get("confidence"))
+    sev = ((f.get("attack_vector") or {}).get("severity") or "").capitalize() or _severity(cwe, f.get("confidence"))
 
     doc = Document()
     _brand_styles(doc)
@@ -215,10 +216,22 @@ def finding_docx(app, fid):
         q = doc.add_paragraph()
         q.add_run("Attacker power: ").bold = True
         q.add_run(f["power"])
+    vec = f.get("attack_vector")
+    if vec:
+        _h(doc, "Attack vector")
+        for k, t in attack.lines(vec):
+            q = doc.add_paragraph()
+            q.add_run(k[:1].upper() + k[1:] + ": ").bold = True
+            q.add_run(t)
     if f.get("evidence"):
         q = doc.add_paragraph()
         q.add_run("Evidence: ").bold = True
         q.add_run(f["evidence"])
+
+    if flow:
+        _h(doc, "Vulnerable flow")
+        doc.add_picture(io.BytesIO(flow), width=Cm(16.5))
+        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     _h(doc, "Exploitation path")
     tbl = doc.add_table(rows=1, cols=3)

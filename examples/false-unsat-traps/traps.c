@@ -67,3 +67,32 @@ char char_at(int idx) {
     }
     return 0;
 }
+
+/* T22 command injection through a construct the front end does not model (a compound literal): its operands
+ * keep their taint */
+struct job { const char *cmd; };
+void run_job(const char *user) {
+    const char *c = ((struct job){ user }).cmd;
+    system(c);
+}
+
+/* T25 shift by an amount the client chooses: undefined behaviour when it is negative or >= 32 */
+unsigned flag_bit(const char *arg) {
+    int k = atoi(arg);
+    return 1u << k;
+}
+
+/* T26 INT_MIN / -1 overflows (and traps on x86) */
+int ratio(const char *x, const char *y) {
+    int a = atoi(x), b = atoi(y);
+    if (b == 0) return 0;
+    return a / b;
+}
+
+/* S23 a mask bounds the index: x & 0xff is at most 255 */
+int mark(const char *arg) {
+    char table[256];
+    unsigned v = (unsigned)atoi(arg);
+    table[v & 0xff] = 1;
+    return table[0];
+}

@@ -3,7 +3,8 @@ import json
 import os
 import sys
 
-from .results import RISKY, assumption_kind, site_tier
+from . import architecture, attack
+from .results import RISKY, assumption_kind, site_tier, strict_rejects
 
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 
@@ -24,7 +25,22 @@ def _cls_line(cls):
     return f"{cls['id']} {cls['name']}{tag.get(cls['match'], '')}\n      MITRE hierarchy: {chain}"
 
 
-def text_report(R, show_all=False) -> str:
+PROTECTION = {"protected": "check seen", "none": "NO CHECK SEEN", "verify": "to verify", "local": "local"}
+
+
+def entry_list(R) -> list:
+    """The entry points, the ones with no check that reach a sensitive point first."""
+    out = []
+    rank = {"none": 0, "verify": 1, "protected": 2, "local": 3}
+    for e in sorted(architecture.entry_points(R), key=lambda e: (rank[e["protection"]], not e["findings"], -e["sites"], e["file"], e["line"])):
+        what = f"{e['method']} {e['path']}".strip() or e["name"]
+        out.append(f"   {PROTECTION[e['protection']]:<14} {e['kind']:<8} {what:<44} {e['file']}:{e['line']}   "
+                   f"{e['sites']} sensitive points" + (f", {len(e['findings'])} findings" if e["findings"] else "")
+                   + (f"   [{e['protected_by']}]" if e["protected_by"] and e["protection"] != "local" else ""))
+    return out
+
+
+def text_report(R, show_all=False, entries=False) -> str:
     out = []
     cov = R.coverage()
     v = R.verdict()
@@ -40,11 +56,19 @@ def text_report(R, show_all=False) -> str:
         out.append(c(f"          {cov['parse_errors']} files could not be parsed, "
                      f"{cov['unsupported_constructs']} unsupported constructs (modelled as opaque)", DIM))
     if cov["timeouts"]:
-        out.append(c(f"          time limit hit on: {', '.join(cov['timeouts'][:6])}"
+        out.append(c(f"          time or memory limit hit on: {', '.join(cov['timeouts'][:6])}"
                      f"{' ...' if len(cov['timeouts']) > 6 else ''}", YEL))
     for why in cov.get("missing", {}).values():
         out.append(c(f"NOT ANALYSED: {why}", RED))
     out.append(c(f"CWE catalog: {cov['catalog']}", DIM))
+    eps = architecture.entry_points(R)
+    if eps:
+        n = {k: sum(e["protection"] == k for e in eps) for k in PROTECTION}
+        out.append(c(f"entry points: {len(eps)} ({n['protected']} with an access check, {n['none']} with no check seen, "
+                     f"{n['verify']} to verify, {n['local']} local)" + ("" if entries else "; list them with --entry-points"), DIM))
+        if entries:
+            out += entry_list(R)
+            out.append(c("   'no check seen' means in this code: a proxy or a gateway in front of it is not visible here", DIM))
     out.append("")
     fl = R.findings(show_all)
     for n, (i, an, f) in enumerate(fl, 1):
@@ -54,8 +78,11 @@ def text_report(R, show_all=False) -> str:
         out.append(f"    entry point: {f.entry}()  [{rel(f.entry_file)}]")
         if f.features.get("property") == "authz" or f.confidence != "high":
             out.append(f"    confidence:  {f.confidence}  ({f.evidence})")
-        if not f.attacker_controlled:
+        if not f.attacker_controlled and not f.evidence.startswith(("second order", "unknown provenance", "advisory: ")):
             out.append(c("    note:        depends only on internal state, not on attacker input", YEL))
+        out.append("    ATTACK VECTOR:")
+        for k, t in attack.lines(attack.describe(f)):
+            out.append(f"      {k + ':':<16} {t}")
         out.append("    EXPLOITATION PATH:")
         for (file, line, note, kind, func) in f.trace:
             mark = {"entry": ">", "call": "->", "branch": " |", "sink": "!!", "raise": " x"}.get(kind, " ")
@@ -82,8 +109,8 @@ def text_report(R, show_all=False) -> str:
         out.append("")
     hidden = R.hidden_count()
     if hidden and not show_all:
-        out.append(c(f"({hidden} violations depend only on internal state, not on the attacker: "
-                     f"use --show-all to see them)", DIM))
+        out.append(c(f"({hidden} violations with no direct path from the attacker (internal state, stored data, advisory "
+                     f"notes): use --show-all to see them)", DIM))
     safe = R.safe_sites()
     if safe:
         out.append(c(f"SENSITIVE POINTS WITH NO EXPLOITABLE PATH ({len(safe)}): UNSAT for the modelled property, "
@@ -91,7 +118,7 @@ def text_report(R, show_all=False) -> str:
         for an, (rule, file, line), v in safe[:40]:
             cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
             asm = sorted(v.get("assumptions", ()), key=lambda a: (assumption_kind(a) not in RISKY, a))
-            tier = "proven" if site_tier(v) == "proven" else "assumes"
+            tier = {"proven": "proven", "tested": "tested"}.get(site_tier(v), "assumes")
             out.append(f"   ok  {an.m.rel(file)}:{line:<5} {cls['id']:<10} {tier:<8}"
                        f"{v['unsat']} paths, all UNSAT   {c(an.m.line_text(file, line)[:60], DIM)}")
             for a in asm[:3]:
@@ -102,8 +129,8 @@ def text_report(R, show_all=False) -> str:
             out.append(c(f"   ... {len(safe) - 40} more", DIM))
     und = R.undecided_sites()
     if und:
-        out.append(c(f"UNDECIDED ({len(und)}): no witness, but Z3 hit its time limit on some paths"
-                     + (", or (--strict) the proof rests on a risky assumption" if R.strict else "")
+        out.append(c(f"UNDECIDED ({len(und)}): no witness, but Z3 hit its time or memory limit on some paths"
+                     + (", or (--strict) the proof rests on a risky assumption" + (" or on tested contracts" if R.strict == "proof" else "") if R.strict else "")
                      + " (neither a proof nor a bug)", YEL))
         for an, (rule, file, line), v in und[:40]:
             cls = R.classifier.classify(v["features"], v.get("explicit_cwe"))
@@ -146,7 +173,7 @@ def text_report(R, show_all=False) -> str:
 def json_report(R, show_all=False) -> str:
     out = {"verdict": R.verdict(), "coverage": R.coverage(), "model": R.model_notes(),
            "assumptions": [{"assumption": a, "points": n} for a, n in R.assumption_summary()],
-           "findings": [], "safe_sites": [], "undecided_sites": []}
+           "entry_points": architecture.entry_points(R), "findings": [], "safe_sites": [], "undecided_sites": []}
     for i, an, f in R.findings(show_all):
         rel = an.m.rel
         out["findings"].append({
@@ -157,12 +184,12 @@ def json_report(R, show_all=False) -> str:
                        "code": an.m.line_text(a, b)} for a, b, n, k, fn in f.trace],
             "conditions": f.conditions, "power": f.power,
             "witness": {k: {"category": cat, "value": v} for k, (cat, v) in f.witness.items()},
-            "reproducer": f.reproducer, "fix": f.guard,
+            "reproducer": f.reproducer, "fix": f.guard, "attack_vector": attack.describe(f),
         })
     for si, (an, (rule, file, line), v) in enumerate(R.site_list):
         if v["sat"]:
             continue
-        strict_und = R.strict and site_tier(v) == "conditional"
+        strict_und = strict_rejects(R.strict, v)
         out["undecided_sites" if v["unknown"] or strict_und else "safe_sites"].append({"site": si, "rule": rule, "file": an.m.rel(file), "line": line,
                                   "code": an.m.line_text(file, line), "paths_unsat": v["unsat"],
                                   "unknown": v["unknown"],
